@@ -56,6 +56,8 @@ type Error struct {
 	// Message is safe to expose in API responses. Cause holds internal diagnostics.
 	Message string
 	Cause   error
+	// Operation identifies the failed step without command arguments or output.
+	Operation string
 }
 
 func (e *Error) Error() string {

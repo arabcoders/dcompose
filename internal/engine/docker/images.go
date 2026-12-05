@@ -73,7 +73,7 @@ func (d *Docker) InspectImage(ctx context.Context, s engine.Service) engine.Imag
 	)
 	if nil != err {
 		level := slog.LevelWarn
-		if errors.Is(err, context.Canceled) || context.Canceled == ctx.Err() {
+		if errors.Is(err, context.Canceled) || context.Canceled == ctx.Err() || missingContainers(string(stderr)) {
 			level = slog.LevelDebug
 		}
 		slog.Log(

@@ -126,8 +126,18 @@ func TestViewWriteLogs(t *testing.T) {
 }
 
 func TestViewErrorLogs(t *testing.T) {
-	for _, kind := range []string{"logs.attach", "stats.attach", "relay.attach"} {
-		t.Run(kind, func(t *testing.T) {
+	const cause = "private diagnostic: cannot open /srv/demo/compose.yml"
+	for _, test := range []struct {
+		name, kind, cause string
+		status            int
+		log               bool
+	}{
+		{"logs", "logs.attach", cause, 404, true},
+		{"stats", "stats.attach", cause, 404, true},
+		{"relay", "relay.attach", cause, 404, true},
+		{"sampler", "stats.attach", protocol.StatsUnavailable, 502, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			var output bytes.Buffer
 			original := slog.Default()
 			slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
@@ -138,17 +148,25 @@ func TestViewErrorLogs(t *testing.T) {
 				streams: make(map[string]*browserSubscription),
 			}
 			subscription := &browserSubscription{
-				kind:       kind,
+				kind:       test.kind,
 				resource:   "demo",
 				stream:     "stream-id",
 				subscriber: make(chan protocol.ChannelMessage, 1),
 			}
 			channel.streams[subscription.stream] = subscription
-			const cause = "private diagnostic: cannot open /srv/demo/compose.yml"
-			s.streamEvent(channel, protocol.ChannelMessage{Type: "stream.error", Stream: subscription.stream, Status: 404, Error: cause})
+			s.streamEvent(
+				channel,
+				protocol.ChannelMessage{Type: "stream.error", Stream: subscription.stream, Status: test.status, Error: test.cause},
+			)
 			response := <-subscription.subscriber
-			if "error" != response.Type || 404 != response.Status || strings.Contains(response.Error, cause) {
+			if "error" != response.Type || test.status != response.Status || strings.Contains(response.Error, test.cause) {
 				t.Fatal("stream error changed browser error", response)
+			}
+			if !test.log {
+				if 0 != output.Len() {
+					t.Fatal("duplicate sampler failure logged:", output.String())
+				}
+				return
 			}
 			var record struct {
 				Message   string `json:"msg"`
@@ -162,11 +180,11 @@ func TestViewErrorLogs(t *testing.T) {
 			if err := json.Unmarshal(
 				output.Bytes(),
 				&record,
-			); nil != err || "ERROR" != record.Level || kind != record.Operation || "demo" != record.Resource || "stream-id" != record.Stream || 404 != record.Status ||
-				cause != record.Error {
+			); nil != err || "ERROR" != record.Level || test.kind != record.Operation || "demo" != record.Resource || "stream-id" != record.Stream ||
+				test.status != record.Status || test.cause != record.Error {
 				t.Fatal("missing stream failure diagnostic", output.String(), err)
 			}
-			for _, detail := range []string{channel.node.Name, channel.node.URL, subscription.resource, cause, "404"} {
+			for _, detail := range []string{channel.node.Name, channel.node.URL, subscription.resource, test.cause, "404"} {
 				if !strings.Contains(record.Message, detail) {
 					t.Fatal("stream message hides context", record.Message)
 				}

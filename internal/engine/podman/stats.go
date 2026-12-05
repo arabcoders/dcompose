@@ -36,11 +36,21 @@ func (p *Podman) Stats(ctx context.Context, stack engine.Stack) ([]engine.Contai
 		if nil == ctx.Err() && strings.HasSuffix(strings.TrimSpace(string(stderr)), ": no such container") {
 			return nil, engine.ErrStatsContainerGone
 		}
-		return nil, &engine.Error{Code: 502, Message: "Could not load stack statistics.", Cause: fmt.Errorf("podman stats: %w", err)}
+		return nil, &engine.Error{
+			Code:      502,
+			Message:   "Could not load stack statistics.",
+			Cause:     fmt.Errorf("podman stats: %w", err),
+			Operation: "podman stats",
+		}
 	}
 	stats, err := parseStats(stdout)
 	if nil != err {
-		return nil, &engine.Error{Code: 502, Message: "Could not load stack statistics.", Cause: err}
+		return nil, &engine.Error{
+			Code:      502,
+			Message:   "Could not load stack statistics.",
+			Cause:     err,
+			Operation: "decode podman stats output",
+		}
 	}
 	return stats, nil
 }

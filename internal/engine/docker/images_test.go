@@ -139,15 +139,16 @@ func TestImageDiagnostics(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(original) })
 	for _, test := range []struct {
-		name, fail, output     string
-		commandError, canceled bool
+		name, fail, output              string
+		commandError, canceled, missing bool
 	}{
-		{"container_command", "container", "secret-inspect-stdout", true, false},
-		{"image_command", "image", "secret-inspect-stdout", true, false},
-		{"container_json", "container", `{"id":"secret-inspect-stdout",`, false, false},
-		{"image_json", "image", `{"Config":{"Env":["secret-inspect-stdout"]},`, false, false},
-		{"missing_id", "container", `{"Config":{"Env":["secret-inspect-stdout"]}}`, false, false},
-		{"canceled", "image", "secret-inspect-stdout", true, true},
+		{"container_command", "container", "secret-inspect-stdout", true, false, false},
+		{"image_command", "image", "secret-inspect-stdout", true, false, false},
+		{"container_json", "container", `{"id":"secret-inspect-stdout",`, false, false, false},
+		{"image_json", "image", `{"Config":{"Env":["secret-inspect-stdout"]},`, false, false, false},
+		{"missing_id", "container", `{"Config":{"Env":["secret-inspect-stdout"]}}`, false, false, false},
+		{"canceled", "image", "secret-inspect-stdout", true, true, false},
+		{"container_gone", "container", "secret-inspect-stdout", true, false, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			logs.Reset()
@@ -158,6 +159,9 @@ func TestImageDiagnostics(t *testing.T) {
 					if test.commandError {
 						if test.canceled {
 							cancel()
+						}
+						if test.missing {
+							return nil, []byte("Error response from daemon: No such container: web\n"), errors.New("exit status 1")
 						}
 						return []byte(test.output), []byte("sentinel command stderr"), errors.New("sentinel command failure")
 					}
@@ -172,9 +176,9 @@ func TestImageDiagnostics(t *testing.T) {
 			if "error" != got.Status || "inspect_error" != got.Reason {
 				t.Fatalf("target: %+v", got)
 			}
-			if test.canceled {
+			if test.canceled || test.missing {
 				if 0 != logs.Len() {
-					t.Fatalf("shutdown logged a failure: %s", &logs)
+					t.Fatalf("transient failure logged a warning: %s", &logs)
 				}
 				return
 			}

@@ -267,8 +267,14 @@ func TestChannelStatsErrors(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
+	const command = "compose ps"
 	a.engine = &statsEngine{stats: func(context.Context, engine.Stack) ([]engine.ContainerStats, error) {
-		return nil, &engine.Error{Code: 502, Message: "Could not load stack statistics.", Cause: errors.New("private-runtime-secret")}
+		return nil, &engine.Error{
+			Code:      502,
+			Message:   "Could not load stack statistics.",
+			Cause:     errors.New("private-runtime-secret"),
+			Operation: command,
+		}
 	}}
 	commands, outgoing, _ := statsCommands(t, a)
 	for _, test := range []struct {
@@ -297,8 +303,8 @@ func TestChannelStatsErrors(t *testing.T) {
 		t.Fatal("stats diagnostics exposed a runtime secret")
 	}
 	if !strings.Contains(logs.String(), "demo") || !strings.Contains(logs.String(), a.config.Global.Engine) ||
-		!strings.Contains(logs.String(), a.config.Global.NodeID) {
-		t.Fatal("stats diagnostic omitted stack, engine or node")
+		!strings.Contains(logs.String(), a.config.Global.NodeID) || !strings.Contains(logs.String(), command) {
+		t.Fatal("stats diagnostic omitted stack, engine, node or command")
 	}
 }
 

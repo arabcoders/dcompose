@@ -514,6 +514,34 @@ func TestChannelWarnings(t *testing.T) {
 	}
 }
 
+func TestChannelReconnectWarnings(t *testing.T) {
+	now := time.Date(2026, 11, 3, 4, 14, 0, 0, time.UTC)
+	var warnings channelWarnings
+	for _, test := range []struct {
+		elapsed time.Duration
+		err     error
+		level   slog.Level
+		log     bool
+	}{
+		{0, fmt.Errorf("read: %w", net.ErrClosed), slog.LevelDebug, true},
+		{time.Second, syscall.ECONNREFUSED, slog.LevelDebug, false},
+		{29 * time.Second, context.DeadlineExceeded, slog.LevelDebug, false},
+		{30 * time.Second, context.DeadlineExceeded, slog.LevelWarn, true},
+		{31 * time.Second, context.DeadlineExceeded, slog.LevelWarn, false},
+	} {
+		if level, log := warnings.level(now.Add(test.elapsed), channelInterrupted(test.err)); level != test.level || log != test.log {
+			t.Fatal(test.elapsed, test.err, level, log)
+		}
+	}
+	for _, failure := range []error{nodeHTTPError{status: http.StatusForbidden}, errFingerprint, errChannelMessage} {
+		warnings = channelWarnings{}
+		warnings.level(now, true)
+		if level, log := warnings.level(now.Add(time.Second), channelInterrupted(failure)); slog.LevelWarn != level || !log {
+			t.Fatal("unexpected failure did not warn", failure, level, log)
+		}
+	}
+}
+
 func TestChannelWarningReset(t *testing.T) {
 	output := captureNodeLogs(t, slog.LevelWarn)
 	f := fakeChannel(t)
@@ -535,7 +563,11 @@ func TestChannelWarningReset(t *testing.T) {
 	}
 	conn := nextConnection(t, f)
 	awaitCache(t, s, `"name":"old"`, "")
-	_ = conn.CloseNow()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := wsjson.Write(ctx, conn, protocol.ChannelMessage{Type: "unsupported"}); nil != err {
+		t.Fatal(err)
+	}
 	select {
 	case <-output.lines:
 	case <-time.After(2 * time.Second):

@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -80,8 +82,13 @@ func (s *Server) workspaceEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	})
-	stopHeartbeat := socketHeartbeat(ctx, conn, "workspace browser at "+r.RemoteAddr)
-	defer stopHeartbeat()
+	stopHeartbeat := socketHeartbeat(ctx, conn)
+	defer func() {
+		if err := stopHeartbeat(); nil != err {
+			peer, detail := "workspace browser at "+r.RemoteAddr, safeTransportError(err)
+			slog.Debug(fmt.Sprintf("Connection check for %s failed: %s", peer, detail), "peer", peer, "error", detail)
+		}
+	}()
 	authCheck := time.NewTicker(15 * time.Second)
 	defer authCheck.Stop()
 	for _, frame := range initial {

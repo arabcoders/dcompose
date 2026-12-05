@@ -201,7 +201,13 @@ func (a *agent) channelError(ctx context.Context, peer, operation string, err er
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		detail = "connection ended during an incomplete WebSocket message"
 	}
-	slog.Warn(
+	level := slog.LevelWarn
+	if errors.Is(err, context.DeadlineExceeded) {
+		level = slog.LevelDebug
+	}
+	slog.Log(
+		ctx,
+		level,
 		fmt.Sprintf("DCompose connection from %s to node %q failed while %s: %s", peer, a.config.Global.NodeID, operation, detail),
 		"peer",
 		peer,

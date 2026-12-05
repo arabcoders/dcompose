@@ -113,9 +113,10 @@ func (c *CLI) Containers(ctx context.Context, s engine.Stack) ([]engine.Service,
 	stdout, stderr, err := c.run(ctx, c.command(s, "ps", "--all", "--format", "json"))
 	if nil != err {
 		return nil, &engine.Error{
-			Code:    502,
-			Message: "Could not read container information. Try again.",
-			Cause:   fmt.Errorf("compose ps: %w: %s", err, stderr),
+			Code:      502,
+			Message:   "Could not read container information. Try again.",
+			Cause:     fmt.Errorf("compose ps: %w: %s", err, stderr),
+			Operation: "compose ps",
 		}
 	}
 	data := bytes.TrimSpace(stdout)
@@ -137,9 +138,10 @@ func (c *CLI) Containers(ctx context.Context, s engine.Stack) ([]engine.Service,
 	}
 	if nil != err {
 		return nil, &engine.Error{
-			Code:    502,
-			Message: "Could not read container information. Try again.",
-			Cause:   fmt.Errorf("invalid compose ps output: %w", err),
+			Code:      502,
+			Message:   "Could not read container information. Try again.",
+			Cause:     fmt.Errorf("invalid compose ps output: %w", err),
+			Operation: "decode compose ps output",
 		}
 	}
 	services := make([]engine.Service, 0, len(containers))

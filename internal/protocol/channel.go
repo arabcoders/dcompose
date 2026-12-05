@@ -2,6 +2,9 @@ package protocol
 
 import "encoding/json"
 
+// StatsUnavailable is the stream error for a failure already logged by the node's sampler.
+const StatsUnavailable = "stack statistics unavailable"
+
 // ChannelMessage multiplexes live traffic over agent /channel and browser /api/events.
 type ChannelMessage struct {
 	Type      string          `json:"type"`
