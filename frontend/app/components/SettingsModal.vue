@@ -62,6 +62,18 @@ const node = ref<NodeConnectionRequest>(emptyNode())
 const nodePaused = computed(() =>
   settings.value?.nodes.some((existing) => editingId.value === existing.id && existing.paused),
 )
+const agentVersions = computed(() => {
+  const versions = new Map<string, string>()
+  for (const entry of workspace.nodes) {
+    if ('connected' === entry.connection && entry.health?.version) {
+      versions.set(entry.id, entry.health.version)
+    }
+  }
+  return versions
+})
+const editingAgentVersion = computed(() =>
+  null === editingId.value ? undefined : agentVersions.value.get(editingId.value),
+)
 const controller = new AbortController()
 const busy = computed(() => loading.value || saving.value || testing.value || registryBusy.value)
 const modalTitle = computed(() => {
@@ -379,6 +391,12 @@ onBeforeUnmount(() => {
                     {{ existing.name }}
                   </p>
                   <p class="mt-1 break-all text-xs text-muted">{{ existing.url }}</p>
+                  <p v-if="agentVersions.has(existing.id)" class="mt-1 text-xs text-muted">
+                    Agent
+                    <span class="break-all font-mono text-default">{{
+                      agentVersions.get(existing.id)
+                    }}</span>
+                  </p>
                   <p v-if="existing.paused" class="mt-1 text-xs text-muted">Paused</p>
                 </div>
               </div>
@@ -510,6 +528,10 @@ onBeforeUnmount(() => {
     </template>
     <template v-else #body>
       <form id="settings-node" ref="nodeForm" class="space-y-4" @submit.prevent="saveNode">
+        <dl v-if="editingAgentVersion" class="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <dt class="text-muted">Agent version</dt>
+          <dd class="break-all font-mono">{{ editingAgentVersion }}</dd>
+        </dl>
         <UFormField
           label="Name"
           name="name"
