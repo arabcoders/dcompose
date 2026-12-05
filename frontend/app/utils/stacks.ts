@@ -20,6 +20,8 @@ import type {
   WorkspaceStack,
 } from '~/types'
 
+export const stackKey = (node: string, stack: string) => JSON.stringify([node, stack])
+
 export const imageUpdateLabel = (update: ImageUpdate): string =>
   ({
     checking: 'Checking for updates',

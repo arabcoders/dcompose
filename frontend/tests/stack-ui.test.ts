@@ -108,8 +108,14 @@ test('node header', async () => {
     '#components': { NuxtLink: stub('a') },
     '@nuxt/ui/components/Alert.vue': { default: stub('alert') },
     '@nuxt/ui/components/Badge.vue': { default: stub('badge') },
+    '@nuxt/ui/components/Button.vue': { default: stub('bulk-button') },
+    '@nuxt/ui/components/Checkbox.vue': { default: stub('checkbox') },
+    '@nuxt/ui/components/DropdownMenu.vue': { default: stub('bulk-menu') },
     '@nuxt/ui/components/Icon.vue': { default: stub('icon') },
+    '~/composables/useDialog': { useDialog: () => ({}) },
+    '~/store/workspace': { useWorkspaceStore: () => ({ isSubmitting: () => false }) },
     '~/utils/stacks': await import('../app/utils/stacks'),
+    '~/utils': { notification: () => {} },
   })
   const collapsed = vue.reactive<Record<string, boolean>>({ node: true })
   const selected = mock(() => {})
@@ -262,6 +268,8 @@ test('compact stacks', async () => {
     '@nuxt/ui/components/Alert.vue': { default: stub('alert') },
     '@nuxt/ui/components/Badge.vue': { default: stub('badge') },
     '@nuxt/ui/components/Button.vue': { default: stub('button') },
+    '@nuxt/ui/components/Checkbox.vue': { default: stub('checkbox') },
+    '@nuxt/ui/components/DropdownMenu.vue': { default: stub('bulk-menu') },
     '@nuxt/ui/components/Icon.vue': { default: stub('icon') },
     '@nuxt/ui/components/Popover.vue': {
       default: vue.defineComponent({
@@ -271,7 +279,10 @@ test('compact stacks', async () => {
             vue.h('popover', [slots.default?.(), slots.content?.({ close })]),
       }),
     },
+    '~/composables/useDialog': { useDialog: () => ({}) },
+    '~/store/workspace': { useWorkspaceStore: () => ({ isSubmitting: () => false }) },
     '~/utils/stacks': await import('../app/utils/stacks'),
+    '~/utils': { notification: () => {} },
   })
   const collapsed = vue.reactive<Record<string, boolean>>({ node: true })
   const filters = vue.reactive({ search: '', status: 'all', compact: true })

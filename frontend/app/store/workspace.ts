@@ -16,9 +16,8 @@ import type {
   WorkspaceNode,
 } from '~/types'
 import { notification, parse_api_response, request } from '~/utils'
-import { workspaceErrorMessage, parseWorkspaceEvent } from '~/utils/stacks'
+import { workspaceErrorMessage, parseWorkspaceEvent, stackKey } from '~/utils/stacks'
 
-const stackKey = (node: string, stack: string) => JSON.stringify([node, stack])
 const NODE_INFO_FRESH_MS = 30_000
 const newNodeInfoCache = (): Record<string, NodeInfoSample> =>
   Object.create(null) as Record<string, NodeInfoSample>

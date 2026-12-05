@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { useRoute } from '#app'
 import { NuxtLink } from '#components'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UPopover from '@nuxt/ui/components/Popover.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
-import type { StackListProps, StackRuntime, StackStatus, WorkspaceNode } from '~/types'
-import { compareStacks, stackSortStatus, stackStatusLabel } from '~/utils/stacks'
+import type {
+  StackListProps,
+  StackRuntime,
+  StackStatus,
+  WorkspaceNode,
+  WorkspaceStack,
+} from '~/types'
+import { useDialog } from '~/composables/useDialog'
+import { useWorkspaceStore } from '~/store/workspace'
+import { notification } from '~/utils'
+import { compareStacks, stackKey, stackSortStatus, stackStatusLabel } from '~/utils/stacks'
 
 const props = withDefaults(defineProps<StackListProps>(), { compact: false })
 const emit = defineEmits<{ selected: [] }>()
 const route = useRoute()
+const workspace = useWorkspaceStore()
+const { confirmDialog } = useDialog()
 const collapsed = defineModel<Record<string, boolean>>('collapsed', { required: true })
 const [DefineStacks, ReuseStacks] = createReusableTemplate<{
   node: WorkspaceNode
@@ -40,6 +53,147 @@ const filteredNodes = computed(() =>
     return { ...node, stacks, updateCount: stacks.filter(hasImageUpdates).length }
   }),
 )
+
+const bulkActions = [
+  { action: 'update', label: 'Update', icon: 'i-lucide-cloud-download' },
+  { action: 'start', label: 'Start', icon: 'i-lucide-play' },
+  { action: 'stop', label: 'Stop', icon: 'i-lucide-square' },
+  { action: 'restart', label: 'Restart', icon: 'i-lucide-rotate-cw' },
+] as const
+type BulkAction = (typeof bulkActions)[number]
+
+const checked = ref(new Set<string>())
+const submitting = ref(false)
+const shown = computed(() =>
+  props.compact
+    ? []
+    : filteredNodes.value
+        .filter((node) => !collapsed.value[node.id])
+        .flatMap((node) =>
+          node.stacks.map((stack) => ({ node, stack, key: stackKey(node.id, stack.name) })),
+        ),
+)
+const selection = computed(() => shown.value.filter(({ key }) => checked.value.has(key)))
+const allChecked = computed(() =>
+  0 === selection.value.length
+    ? false
+    : selection.value.length === shown.value.length
+      ? true
+      : 'indeterminate',
+)
+
+watch(shown, (stacks) => {
+  const visibleKeys = new Set(stacks.map(({ key }) => key))
+  for (const key of checked.value) {
+    if (!visibleKeys.has(key)) {
+      checked.value.delete(key)
+    }
+  }
+})
+
+const selectShown = (value: boolean) => {
+  checked.value = new Set(value ? shown.value.map(({ key }) => key) : [])
+}
+
+const toggleStack = (key: string, value: boolean) => {
+  if (value) {
+    checked.value.add(key)
+  } else {
+    checked.value.delete(key)
+  }
+}
+
+const canRun = (action: BulkAction['action'], node: WorkspaceNode, stack: WorkspaceStack) => {
+  if (
+    'connected' !== node.connection ||
+    'unknown' === stack.status ||
+    stack.loading ||
+    stack.busy ||
+    stack.error ||
+    workspace.isSubmitting(node.id, stack.name)
+  ) {
+    return false
+  }
+
+  const running = stack.services.some((service) => 'running' === service.state)
+  if ('stop' === action || 'restart' === action) {
+    return running
+  }
+  return 'start' !== action || !running
+}
+
+const bulkMenu = computed(() =>
+  bulkActions.map((item) => {
+    const count = selection.value.filter(({ node, stack }) =>
+      canRun(item.action, node, stack),
+    ).length
+    return {
+      label: `${item.label} (${count})`,
+      icon: item.icon,
+      disabled: 0 === count || submitting.value,
+      onSelect: () => void runBulk(item),
+    }
+  }),
+)
+
+const runBulk = async ({ action, label }: BulkAction) => {
+  if (submitting.value) {
+    return
+  }
+  const targets = selection.value.filter(({ node, stack }) => canRun(action, node, stack))
+  if (0 === targets.length) {
+    return
+  }
+
+  submitting.value = true
+  try {
+    const skipped = selection.value.length - targets.length
+    const stackCount = `${targets.length} ${1 === targets.length ? 'stack' : 'stacks'}`
+    const confirmed = await confirmDialog({
+      title: `${label} ${stackCount}?`,
+      message:
+        0 < skipped
+          ? `${skipped} selected ${1 === skipped ? 'stack is' : 'stacks are'} unavailable for this action.`
+          : undefined,
+      confirmText: label,
+    })
+    if (!confirmed.status) {
+      return
+    }
+
+    const confirmedKeys = new Set(selection.value.map(({ key }) => key))
+    let submitted = 0
+    let skippedCount = skipped
+    const rejected: Array<string> = []
+    for (const target of targets) {
+      const node = props.nodes.find(({ id }) => target.node.id === id)
+      const stack = node?.stacks.find(({ name }) => target.stack.name === name)
+      if (!node || !stack || !confirmedKeys.has(target.key) || !canRun(action, node, stack)) {
+        skippedCount++
+        continue
+      }
+      try {
+        await workspace.runAction(node.id, stack.name, action)
+        submitted++
+        checked.value.delete(target.key)
+      } catch (cause) {
+        const reason =
+          cause instanceof Error && !(cause instanceof TypeError)
+            ? cause.message
+            : 'Request failed.'
+        rejected.push(`${node.name} / ${stack.name}: ${reason}`)
+      }
+    }
+    notification(
+      rejected.length ? 'error' : skippedCount ? 'warning' : 'success',
+      `Bulk ${action}: ${submitted} submitted, ${skippedCount} skipped, ${rejected.length} rejected`,
+      rejected.join(' '),
+    )
+  } finally {
+    submitting.value = false
+  }
+}
+
 const statusClass = (status: StackStatus) => {
   if ('running' === status) {
     return 'bg-success'
@@ -58,6 +212,31 @@ const selected = (node: string, stack: string) =>
 
 <template>
   <nav aria-label="Compose stacks" class="flex min-h-0 flex-col">
+    <div
+      v-if="!compact && nodes.length"
+      class="flex shrink-0 items-center justify-between gap-1 border-b border-default px-2 py-2"
+    >
+      <UCheckbox
+        size="sm"
+        label="Select shown"
+        :model-value="allChecked"
+        :disabled="submitting || 0 === shown.length"
+        @update:model-value="selectShown(true === $event)"
+      />
+      <UDropdownMenu :items="bulkMenu" :content="{ align: 'end' }" :modal="false">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="outline"
+          trailing-icon="i-lucide-chevron-down"
+          aria-label="Bulk stack actions"
+          :disabled="0 === selection.length"
+          :loading="submitting"
+        >
+          Actions{{ selection.length ? ` (${selection.length})` : '' }}
+        </UButton>
+      </UDropdownMenu>
+    </div>
     <DefineStacks v-slot="{ node, select }">
       <div class="space-y-1">
         <UAlert
@@ -78,43 +257,52 @@ const selected = (node: string, stack: string) =>
           class="mt-2 p-2"
           :ui="{ title: 'text-xs', icon: 'size-4' }"
         />
-        <NuxtLink
-          v-for="stack in node.stacks"
-          :key="stack.name"
-          :to="`/stacks/${encodeURIComponent(node.id)}/${encodeURIComponent(stack.name)}`"
-          :aria-current="selected(node.id, stack.name) ? 'page' : undefined"
-          class="group flex min-w-0 items-center gap-2.5 rounded-md px-2 py-2 text-sm transition focus-visible:outline-2 focus-visible:outline-primary"
-          :class="
-            selected(node.id, stack.name)
-              ? 'bg-primary/10 font-medium text-primary'
-              : 'text-default hover:bg-elevated/70'
-          "
-          @click="select"
-        >
-          <span
-            class="size-2 shrink-0 rounded-full"
-            :class="stack.loading ? 'animate-pulse bg-muted' : statusClass(stack.status)"
+        <div v-for="stack in node.stacks" :key="stack.name" class="flex min-w-0 items-center">
+          <UCheckbox
+            v-if="!compact"
+            size="sm"
+            class="shrink-0 ps-1"
+            :aria-label="`Select ${stack.name} on ${node.name}`"
+            :model-value="checked.has(stackKey(node.id, stack.name))"
+            :disabled="submitting"
+            @update:model-value="toggleStack(stackKey(node.id, stack.name), true === $event)"
           />
-          <span class="min-w-0 flex-1 truncate">{{ stack.name }}</span>
-          <UTooltip
-            v-if="autoUpdateCount(stack)"
-            :text="`${autoUpdateCount(stack)} of ${stack.services.length} containers auto-update`"
+          <NuxtLink
+            :to="`/stacks/${encodeURIComponent(node.id)}/${encodeURIComponent(stack.name)}`"
+            :aria-current="selected(node.id, stack.name) ? 'page' : undefined"
+            class="group flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-2 text-sm transition focus-visible:outline-2 focus-visible:outline-primary"
+            :class="
+              selected(node.id, stack.name)
+                ? 'bg-primary/10 font-medium text-primary'
+                : 'text-default hover:bg-elevated/70'
+            "
+            @click="select"
           >
-            <span class="inline-flex shrink-0 text-primary" tabindex="0">
-              <UIcon name="i-lucide-bot" class="size-3.5" />
-              <span class="sr-only">Auto-updates</span>
-            </span>
-          </UTooltip>
-          <UTooltip v-if="hasImageUpdates(stack)" text="Updates available">
-            <span class="inline-flex shrink-0 text-warning">
-              <UIcon name="i-lucide-circle-arrow-up" class="size-3.5" />
-              <span class="sr-only">Updates available</span>
-            </span>
-          </UTooltip>
-          <span class="text-[10px] text-muted">{{
-            stack.loading ? 'Loading' : stackStatusLabel(stack.status)
-          }}</span>
-        </NuxtLink>
+            <span
+              class="size-2 shrink-0 rounded-full"
+              :class="stack.loading ? 'animate-pulse bg-muted' : statusClass(stack.status)"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ stack.name }}</span>
+            <UTooltip
+              v-if="autoUpdateCount(stack)"
+              :text="`${autoUpdateCount(stack)} of ${stack.services.length} containers auto-update`"
+            >
+              <span class="inline-flex shrink-0 text-primary" tabindex="0">
+                <UIcon name="i-lucide-bot" class="size-3.5" />
+                <span class="sr-only">Auto-updates</span>
+              </span>
+            </UTooltip>
+            <UTooltip v-if="hasImageUpdates(stack)" text="Updates available">
+              <span class="inline-flex shrink-0 text-warning">
+                <UIcon name="i-lucide-circle-arrow-up" class="size-3.5" />
+                <span class="sr-only">Updates available</span>
+              </span>
+            </UTooltip>
+            <span class="text-[10px] text-muted">{{
+              stack.loading ? 'Loading' : stackStatusLabel(stack.status)
+            }}</span>
+          </NuxtLink>
+        </div>
       </div>
     </DefineStacks>
     <div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
