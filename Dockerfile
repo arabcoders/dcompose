@@ -3,8 +3,14 @@ ARG BINARY_SOURCE=build
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS frontend
 WORKDIR /src
 COPY frontend/ ./frontend/
+ARG VERSION=dev
+ARG COMMIT_SHA
+ARG BUILD_DATE
+ARG BRANCH
 RUN if [ ! -f frontend/exported/index.html ]; then \
       bun --cwd=$PWD/frontend/ install --frozen-lockfile && \
+      NUXT_PUBLIC_VERSION="$VERSION" NUXT_PUBLIC_COMMIT_SHA="${COMMIT_SHA:-unknown}" \
+      NUXT_PUBLIC_BUILD_DATE="${BUILD_DATE:-unknown}" NUXT_PUBLIC_BRANCH="${BRANCH:-unknown}" \
       bun --cwd=$PWD/frontend/ generate; \
     fi
 
@@ -17,10 +23,14 @@ COPY --from=frontend /src/frontend/exported ./frontend/exported
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
+ARG COMMIT_SHA
+ARG BUILD_DATE
+ARG BRANCH
 ENV CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH}
 
 RUN go build -tags embed -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /dcompose ./cmd/dcompose \
-    && go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /dagent ./cmd/dagent
+    && agent=github.com/arabcoders/dcompose/internal/agent \
+    && go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X $agent.commitSHA=$COMMIT_SHA -X $agent.buildDate=$BUILD_DATE -X $agent.buildBranch=$BRANCH" -o /dagent ./cmd/dagent
 
 FROM scratch AS prebuilt
 COPY binaries/dcompose binaries/dagent /

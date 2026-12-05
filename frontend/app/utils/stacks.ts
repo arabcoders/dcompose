@@ -278,7 +278,7 @@ const isHealth = (value: unknown): value is NodeHealth =>
   'string' === typeof value.status &&
   'string' === typeof value.version &&
   'number' === typeof value.api_version &&
-  ['os', 'arch', 'started_at'].every(
+  ['commit_sha', 'build_date', 'branch', 'os', 'arch', 'started_at'].every(
     (key) => undefined === value[key] || 'string' === typeof value[key],
   )
 

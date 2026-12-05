@@ -282,6 +282,9 @@ export interface UpdateNodeOrderRequest {
 export interface NodeHealth {
   status: string
   version: string
+  commit_sha?: string
+  build_date?: string
+  branch?: string
   api_version: number
   os?: string
   arch?: string

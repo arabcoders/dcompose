@@ -49,6 +49,9 @@ jobs:
     timeout-minutes: 20
     outputs:
       version: ${{ steps.build-info.outputs.version }}
+      commit_sha: ${{ steps.build-info.outputs.commit_sha }}
+      build_date: ${{ steps.build-info.outputs.build_date }}
+      branch: ${{ steps.build-info.outputs.branch }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,6 +127,9 @@ jobs:
       CGO_ENABLED: '0'
       GOOS: linux
       VERSION: ${{ needs.test.outputs.version }}
+      COMMIT_SHA: ${{ needs.test.outputs.commit_sha }}
+      BUILD_DATE: ${{ needs.test.outputs.build_date }}
+      BRANCH: ${{ needs.test.outputs.branch }}
     steps:
       - uses: actions/checkout@v7
 
@@ -176,10 +182,14 @@ jobs:
               package_name="${binary}-linux-${GOARCH}-${VERSION//\//-}"
               mkdir -p "dist/$package_name/packaging/systemd" release
               build_args=()
+              ldflags="-s -w -X main.version=$VERSION"
               if [ "$binary" = 'dcompose' ]; then
                 build_args+=(-tags embed)
+              else
+                agent=github.com/arabcoders/dcompose/internal/agent
+                ldflags+=" -X $agent.commitSHA=$COMMIT_SHA -X $agent.buildDate=$BUILD_DATE -X $agent.buildBranch=$BRANCH"
               fi
-              go build "${build_args[@]}" -trimpath -ldflags="-s -w -X main.version=$VERSION" -o "dist/$package_name/$binary" "./cmd/$binary"
+              go build "${build_args[@]}" -trimpath -ldflags="$ldflags" -o "dist/$package_name/$binary" "./cmd/$binary"
               cp install.sh installation.md dcompose.example.toml dagent.example.toml compose.yaml README.md FAQ.md CONTRIBUTING.md SECURITY.md LICENSE "dist/$package_name/"
               cp packaging/README.md "dist/$package_name/packaging/"
               cp "packaging/systemd/$binary.service" "dist/$package_name/packaging/systemd/"

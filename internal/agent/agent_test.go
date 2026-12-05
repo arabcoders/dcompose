@@ -197,6 +197,24 @@ func TestHealthVersions(t *testing.T) {
 	}
 }
 
+func TestHealthBuild(t *testing.T) {
+	a, _ := fixture(t)
+	oldSHA, oldDate, oldBranch := commitSHA, buildDate, buildBranch
+	t.Cleanup(func() { commitSHA, buildDate, buildBranch = oldSHA, oldDate, oldBranch })
+	commitSHA = "0123456789abcdef0123456789abcdef01234567"
+	buildDate = "2026-04-03"
+	buildBranch = "fixture-branch"
+
+	w := request(a, http.MethodGet, "/health", "")
+	var health nodeHealth
+	if err := json.Unmarshal(w.Body.Bytes(), &health); nil != err {
+		t.Fatal(err)
+	}
+	if 200 != w.Code || commitSHA != health.CommitSHA || buildDate != health.BuildDate || buildBranch != health.Branch {
+		t.Fatalf("build metadata: %s", w.Body)
+	}
+}
+
 func TestRouteAuth(t *testing.T) {
 	a, _ := fixture(t)
 	for _, route := range []struct{ method, path string }{{"GET", "/health"}, {"POST", "/stacks/demo"}, {"PUT", "/stacks/demo"}, {"POST", "/images/inspect"}, {"POST", "/registry/request"}} {

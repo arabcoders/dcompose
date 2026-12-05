@@ -6,6 +6,7 @@ import UFormField from '@nuxt/ui/components/FormField.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
+import AgentVersion from '~/components/AgentVersion.vue'
 import RegistrySettings from '~/components/RegistrySettings.vue'
 import { useAuthStore } from '~/store/auth'
 import { useRealtimeStore } from '~/store/realtime'
@@ -14,6 +15,7 @@ import type {
   DisconnectNodeResponse,
   NodeConnectionRequest,
   NodeConnectionTest,
+  NodeHealth,
   PairNodeRequest,
   SettingsNode,
   SettingsResponse,
@@ -62,17 +64,17 @@ const node = ref<NodeConnectionRequest>(emptyNode())
 const nodePaused = computed(() =>
   settings.value?.nodes.some((existing) => editingId.value === existing.id && existing.paused),
 )
-const agentVersions = computed(() => {
-  const versions = new Map<string, string>()
+const agentHealth = computed(() => {
+  const health = new Map<string, NodeHealth>()
   for (const entry of workspace.nodes) {
     if ('connected' === entry.connection && entry.health?.version) {
-      versions.set(entry.id, entry.health.version)
+      health.set(entry.id, entry.health)
     }
   }
-  return versions
+  return health
 })
-const editingAgentVersion = computed(() =>
-  null === editingId.value ? undefined : agentVersions.value.get(editingId.value),
+const editingAgentHealth = computed(() =>
+  null === editingId.value ? undefined : agentHealth.value.get(editingId.value),
 )
 const controller = new AbortController()
 const busy = computed(() => loading.value || saving.value || testing.value || registryBusy.value)
@@ -391,11 +393,9 @@ onBeforeUnmount(() => {
                     {{ existing.name }}
                   </p>
                   <p class="mt-1 break-all text-xs text-muted">{{ existing.url }}</p>
-                  <p v-if="agentVersions.has(existing.id)" class="mt-1 text-xs text-muted">
+                  <p v-if="agentHealth.has(existing.id)" class="mt-1 text-xs text-muted">
                     Agent
-                    <span class="break-all font-mono text-default">{{
-                      agentVersions.get(existing.id)
-                    }}</span>
+                    <AgentVersion :health="agentHealth.get(existing.id)" />
                   </p>
                   <p v-if="existing.paused" class="mt-1 text-xs text-muted">Paused</p>
                 </div>
@@ -528,9 +528,9 @@ onBeforeUnmount(() => {
     </template>
     <template v-else #body>
       <form id="settings-node" ref="nodeForm" class="space-y-4" @submit.prevent="saveNode">
-        <dl v-if="editingAgentVersion" class="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <dl v-if="editingAgentHealth" class="flex flex-wrap items-baseline gap-x-2 text-sm">
           <dt class="text-muted">Agent version</dt>
-          <dd class="break-all font-mono">{{ editingAgentVersion }}</dd>
+          <dd class="min-w-0"><AgentVersion :health="editingAgentHealth" /></dd>
         </dl>
         <UFormField
           label="Name"

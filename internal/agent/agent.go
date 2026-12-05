@@ -173,6 +173,9 @@ func (a *agent) unlockStack(name string) {
 type nodeHealth struct {
 	Status             string    `json:"status"`
 	Version            string    `json:"version"`
+	CommitSHA          string    `json:"commit_sha,omitempty"`
+	BuildDate          string    `json:"build_date,omitempty"`
+	Branch             string    `json:"branch,omitempty"`
 	APIVersion         int       `json:"api_version"`
 	OS                 string    `json:"os"`
 	Arch               string    `json:"arch"`
@@ -183,6 +186,7 @@ type nodeHealth struct {
 func (a *agent) health() nodeHealth {
 	return nodeHealth{
 		Status: "ok", Version: version, APIVersion: protocol.AgentAPI,
+		CommitSHA: commitSHA, BuildDate: buildDate, Branch: buildBranch,
 		OS: runtime.GOOS, Arch: runtime.GOARCH, StartedAt: a.startedAt,
 		ImageCheckInterval: a.config.Global.ImageCheckInterval,
 	}
