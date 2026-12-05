@@ -17,6 +17,7 @@ import Editor from '~/components/Editor.vue'
 import CreateCopyModal from '~/components/CreateCopyModal.vue'
 import StatCard from '~/components/StatCard.vue'
 import ContainerShell from '~/components/stacks/ContainerShell.vue'
+import RunCommandImport from '~/components/stacks/RunCommandImport.vue'
 import StackLogs from '~/components/stacks/StackLogs.vue'
 import { useDialog } from '~/composables/useDialog'
 import { useWorkspaceStream } from '~/composables/useWorkspaceStream'
@@ -138,6 +139,7 @@ const copyConfiguration = async (content: string, label: string) => {
 }
 
 const showCompose = useStorage('stacks_show_compose', false)
+const showRunImport = ref(false)
 const showEnv = ref(false)
 const configurationLoaded = ref(false)
 const configurationLoading = ref(false)
@@ -398,11 +400,28 @@ const revealConfiguration = async (edit = false) => {
 const toggleCompose = () => {
   if (showCompose.value) {
     showEnv.value = false
+    showRunImport.value = false
     showCompose.value = false
   } else {
     void revealConfiguration()
   }
 }
+
+const toggleRunImport = () => {
+  showCompose.value = true
+  showRunImport.value = !showRunImport.value
+}
+
+const applyRunImport = (yaml: string) => {
+  compose.value = yaml
+  showRunImport.value = false
+}
+
+watch(editing, (value) => {
+  if (!value) {
+    showRunImport.value = false
+  }
+})
 
 const load = () => {
   controller?.abort()
@@ -414,6 +433,7 @@ const load = () => {
   actionError.value = ''
   compose.value = ''
   showCreateCopy.value = false
+  showRunImport.value = false
   env.value = ''
   savedCompose.value = ''
   savedEnv.value = ''
@@ -1028,6 +1048,17 @@ onBeforeUnmount(() => {
               </h2>
               <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
                 <UButton
+                  v-if="editing"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  icon="i-lucide-terminal"
+                  :aria-expanded="showCompose && showRunImport"
+                  :disabled="busy"
+                  @click="toggleRunImport"
+                  >Import run command</UButton
+                >
+                <UButton
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -1080,6 +1111,13 @@ onBeforeUnmount(() => {
               </div>
             </template>
             <div v-if="showCompose" id="stack-compose-content">
+              <RunCommandImport
+                v-if="editing && showRunImport"
+                :compose="compose"
+                :replace-by-default="isNew"
+                :disabled="busy"
+                @converted="applyRunImport"
+              />
               <Editor
                 :key="`${node}/${name}/compose`"
                 :content="compose"

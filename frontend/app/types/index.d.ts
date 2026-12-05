@@ -1,3 +1,38 @@
+export interface ComposeBindMount {
+  type: 'bind'
+  source: string
+  target: string
+  read_only?: boolean
+  bind: { create_host_path: false }
+}
+
+export interface ComposeVolumeMount {
+  type: 'volume'
+  source?: string
+  target: string
+  read_only?: boolean
+  volume?: { nocopy: true }
+}
+
+export interface ComposeRunService {
+  image: string
+  container_name?: string
+  ports?: Array<string>
+  environment?: Array<string>
+  env_file?: Array<{ path: string; format: 'raw' }>
+  devices?: Array<string>
+  cap_add?: Array<string>
+  cap_drop?: Array<string>
+  volumes?: Array<string | ComposeBindMount | ComposeVolumeMount>
+  networks?: Array<string>
+  network_mode?: string
+  restart?: string
+  entrypoint?: Array<string>
+  command?: Array<string>
+  stdin_open?: boolean
+  tty?: boolean
+}
+
 export interface GenericError {
   error: {
     code: number
