@@ -28,8 +28,8 @@ const shortBooleanFlags = new Map([
 ])
 const composeLiteral = (value: string) => value.replaceAll('$', () => '$$')
 
-const shellWords = (input: string): Array<string> => {
-  const source = input.replaceAll('\r\n', '\n').trimStart()
+const splitRunArguments = (input: string): Array<string> => {
+  const source = input.replaceAll('\r\n', '\n')
   if (source.includes('\0')) {
     throw new Error('Remove the null character from the command.')
   }
@@ -61,30 +61,12 @@ const shellWords = (input: string): Array<string> => {
       word ??= ''
       continue
     }
-    const expands = '$' === char && (/^[\w{(*@#?$!-]/.test(next) || (!quote && /['"]/.test(next)))
-    if ("'" !== quote && ('`' === char || expands)) {
-      throw new Error('Replace shell variables and substitutions with their values.')
-    }
-    if (!quote) {
-      if ('\n' === char) {
-        if (source.slice(index).trim()) {
-          throw new Error('Paste one run command. End continued lines with a backslash.')
-        }
-        break
+    if (!quote && /[ \t\r\n]/.test(char)) {
+      if (undefined !== word) {
+        words.push(word)
+        word = undefined
       }
-      if (' ' === char || '\t' === char) {
-        if (undefined !== word) {
-          words.push(word)
-          word = undefined
-        }
-        continue
-      }
-      if (/[;&|<>()]/.test(char) || ('#' === char && undefined === word)) {
-        throw new Error('Paste one run command without shell operators or comments.')
-      }
-      if (/[?*]/.test(char) || ('~' === char && undefined === word)) {
-        throw new Error('Replace shell patterns and home directory shortcuts with their values.')
-      }
+      continue
     }
     word = (word ?? '') + char
   }
@@ -230,7 +212,7 @@ const appendRunService = (
 }
 
 export const runCommandToCompose = (input: string, existing?: string): string => {
-  const args = shellWords(input)
+  const args = splitRunArguments(input)
   let index = 'sudo' === args[0] ? 1 : 0
   const engine = args[index++]
   if ('container' === args[index]) {

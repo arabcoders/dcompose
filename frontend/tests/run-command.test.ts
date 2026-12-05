@@ -81,6 +81,58 @@ test('literal arguments', () => {
   })
 })
 
+test('environment placeholders', () => {
+  const source = String.raw`docker run -d \
+    --network=container:fixture-proxy \
+    -e FIXTURE_REGION=<region> \
+    -e FIXTURE_ZONE=<zone> \
+    example.invalid/test-service:1`
+
+  expect(parse(runCommandToCompose(source))).toEqual({
+    services: {
+      app: {
+        image: 'example.invalid/test-service:1',
+        network_mode: 'container:fixture-proxy',
+        environment: ['FIXTURE_REGION=<region>', 'FIXTURE_ZONE=<zone>'],
+      },
+    },
+  })
+})
+
+test('attached environment placeholders', () => {
+  expect(
+    parse(runCommandToCompose('docker run --env=SITE=<site> -deCONFIG.GROUP=<test-group> alpine')),
+  ).toEqual({
+    services: {
+      app: { image: 'alpine', environment: ['SITE=<site>', 'CONFIG.GROUP=<test-group>'] },
+    },
+  })
+})
+
+test('shell characters as text', () => {
+  const source =
+    'docker run\n  -e FIXTURE_TARGET=prefix<region>\n  alpine echo $VALUE *.txt > demo.txt | #tag'
+
+  expect(parse(runCommandToCompose(source))).toEqual({
+    services: {
+      app: {
+        image: 'alpine',
+        environment: ['FIXTURE_TARGET=prefix<region>'],
+        command: ['echo', '$$VALUE', '*.txt', '>', 'demo.txt', '|', '#tag'],
+      },
+    },
+  })
+})
+
+test('multiline container command', () => {
+  const script = 'echo one > /tmp/result\necho two >> /tmp/result'
+  expect(parse(runCommandToCompose(`podman run alpine sh -c '${script}'`))).toEqual({
+    services: {
+      app: { image: 'alpine', command: ['sh', '-c', script] },
+    },
+  })
+})
+
 test('env files and devices', () => {
   const source = [
     'docker run --env-file="./defaults.env" --env-file \'./local $values.env\'',
@@ -178,10 +230,6 @@ test.each([
   'docker run --cap-add=NET_ADMIN,SYS_TIME image',
   'docker run --env-file --detach image',
   'docker run image "unfinished',
-  'docker run image; docker run other',
-  'docker run image\ndocker run other',
-  'docker run -e "TOKEN=$TOKEN" image',
-  'docker run -v "$(pwd):/data" image',
 ])('rejects %s', (source) => {
   expect(() => runCommandToCompose(source)).toThrow()
 })
