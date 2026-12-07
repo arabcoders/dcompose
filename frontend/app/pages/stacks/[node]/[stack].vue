@@ -249,6 +249,12 @@ const moreActions = computed<Array<Array<DropdownMenuItem>>>(() => {
         disabled: unavailable.value || isNew.value || !active.value,
         onSelect: () => run('restart'),
       },
+      {
+        label: 'Deploy',
+        icon: 'i-lucide-rocket',
+        disabled: unavailable.value || isNew.value || dirty.value,
+        onSelect: () => run('deploy'),
+      },
     ],
     [
       checkUpdates,
