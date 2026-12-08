@@ -16,7 +16,7 @@ import NodeResources from '~/components/NodeResources.vue'
 import { useDialog } from '~/composables/useDialog'
 import { useLogs } from '~/composables/useLogs'
 import { useWorkspaceStore } from '~/store/workspace'
-import type { LogEntry, StatCardProps } from '~/types'
+import type { LogEntry, StatCardProps, WorkspaceNode, WorkspaceStack } from '~/types'
 import { containerProblem, imageUpdateTooltip } from '~/utils/stacks'
 import { formatLogDate, getLogLevel, logNodeLabel } from '~/utils/logs'
 import { notification } from '~/utils'
@@ -106,20 +106,81 @@ const updates = computed(() =>
     if (stack.error) {
       return []
     }
-    const services = stack.services.filter((service) =>
-      ['available', 'checking', 'error'].includes(service.image_update?.status ?? ''),
-    )
-    return services.length ? [{ node, stack, services, verified }] : []
+    const updating = verified && false === stack.updateSort?.finished
+    const services = updating
+      ? []
+      : stack.services.filter((service) => {
+          const status = service.image_update?.status
+          return (
+            'available' === status || 'error' === status || ('checking' === status && !stack.busy)
+          )
+        })
+    if (!updating && !services.length) {
+      return []
+    }
+
+    const available = services.some((service) => 'available' === service.image_update?.status)
+    const checking =
+      verified && !updating && !stack.busy && workspace.isCheckingImages(node.id, stack.name)
+    const actionLabel = updating
+      ? 'Updating…'
+      : available
+        ? 'Update stack'
+        : checking
+          ? 'Checking…'
+          : 'Retry check'
+    const actionDisabled =
+      !verified ||
+      updating ||
+      !!stack.busy ||
+      workspace.isSubmitting(node.id, stack.name) ||
+      (!available && checking)
+    return [
+      {
+        node,
+        stack,
+        services,
+        verified,
+        available,
+        updating,
+        checking,
+        actionLabel,
+        actionDisabled,
+      },
+    ]
   }),
 )
 const availableUpdates = computed(
-  () =>
-    updates.value.filter(
-      (item) =>
-        item.verified &&
-        item.services.some((service) => 'available' === service.image_update?.status),
-    ).length,
+  () => updates.value.filter((item) => item.verified && item.available).length,
 )
+const updateStack = async (node: WorkspaceNode, stack: WorkspaceStack) => {
+  const { status } = await confirmDialog({
+    title: 'Update stack?',
+    message: `Update ${stack.name} on ${node.name}? This can restart containers in the stack.`,
+    confirmText: 'Update stack',
+  })
+  if (
+    !status ||
+    !updates.value.some(
+      (item) =>
+        node.id === item.node.id &&
+        stack.name === item.stack.name &&
+        item.available &&
+        !item.actionDisabled,
+    )
+  ) {
+    return
+  }
+  try {
+    await workspace.runAction(node.id, stack.name, 'update')
+  } catch (cause) {
+    notification(
+      'error',
+      'Update stack',
+      `Could not update ${stack.name} on ${node.name}. ${cause instanceof Error ? cause.message : ''}`,
+    )
+  }
+}
 const counts = computed<Array<StatCardProps & { href: string }>>(() => [
   {
     label: 'Nodes',
@@ -477,24 +538,27 @@ useHead({ title: 'Overview' })
               >
               <UButton
                 size="xs"
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-refresh-cw"
+                :color="item.available || item.updating ? 'primary' : 'neutral'"
+                :variant="item.available || item.updating ? 'soft' : 'outline'"
+                :icon="
+                  item.available || item.updating
+                    ? 'i-lucide-cloud-download'
+                    : 'i-lucide-refresh-cw'
+                "
                 :class="compact ? 'col-start-2 row-start-1 sm:col-start-3' : ''"
-                :loading="
-                  item.verified && workspace.isCheckingImages(item.node.id, item.stack.name)
+                :label="item.actionLabel"
+                :loading="item.updating || (!item.available && item.checking)"
+                :disabled="item.actionDisabled"
+                :aria-label="`${item.actionLabel}: ${item.node.name} / ${item.stack.name}`"
+                @click="
+                  item.available
+                    ? updateStack(item.node, item.stack)
+                    : workspace.checkImages(item.node.id, item.stack.name)
                 "
-                :disabled="
-                  item.stack.busy ||
-                  !item.verified ||
-                  workspace.isCheckingImages(item.node.id, item.stack.name)
-                "
-                :aria-label="`Check updates for ${item.stack.name} on ${item.node.name}`"
-                @click="workspace.checkImages(item.node.id, item.stack.name)"
-                >Check</UButton
-              >
+              />
             </div>
             <div
+              v-if="item.services.length || !item.verified"
               :class="
                 compact
                   ? 'col-span-2 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:col-span-1 sm:col-start-2 sm:row-start-1'

@@ -216,6 +216,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             item.stacks.some(
               (runtime) =>
                 (!stack || stack === runtime.name) &&
+                !runtime.busy &&
                 runtime.services.some(
                   (service) =>
                     (!container || container === service.name) &&

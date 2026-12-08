@@ -180,7 +180,9 @@ func (s *Server) decorateImagesLocked(key imageStackKey, payload map[string]json
 		if exists && checked.id == service.ID && checked.image == service.Image && "" != checked.update.Status {
 			update := checked.update
 			service.ImageUpdate = &update
-		} else if s.imageReadyLocked(key.node) && ((state.manual && (nil == state.selected || state.selected[service.Name])) || state.custom[service.Name] || ("" == service.CheckInterval && s.backgroundImageLocked(state, *service))) {
+		} else if !state.busy && s.imageReadyLocked(key.node) &&
+			((state.manual && (nil == state.selected || state.selected[service.Name])) ||
+				state.custom[service.Name] || ("" == service.CheckInterval && s.backgroundImageLocked(state, *service))) {
 			service.ImageUpdate = &engine.ImageUpdate{Status: "checking"}
 		}
 	}

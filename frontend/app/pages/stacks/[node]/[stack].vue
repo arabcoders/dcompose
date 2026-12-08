@@ -146,8 +146,13 @@ const configurationLoading = ref(false)
 const isNew = ref(false)
 const editing = ref(false)
 const dirty = computed(() => compose.value !== savedCompose.value || env.value !== savedEnv.value)
+const updating = computed(() => false === runtime.value?.updateSort?.finished)
 const busy = computed(
-  () => saving.value || workspace.isSubmitting(node.value, name.value) || !!runtime.value?.busy,
+  () =>
+    updating.value ||
+    saving.value ||
+    workspace.isSubmitting(node.value, name.value) ||
+    !!runtime.value?.busy,
 )
 const active = computed(() =>
   runtime.value?.services.some((service) => 'running' === service.state),
@@ -704,9 +709,10 @@ onBeforeUnmount(() => {
             icon="i-lucide-cloud-download"
             color="neutral"
             variant="outline"
+            :loading="updating"
             :disabled="unavailable || isNew || editing"
             @click="run('update')"
-            >Update</UButton
+            >{{ updating ? 'Updating…' : 'Update' }}</UButton
           >
         </template>
         <UDropdownMenu
@@ -932,7 +938,11 @@ onBeforeUnmount(() => {
                   </UBadge>
                 </UTooltip>
                 <UTooltip
-                  v-if="service.image_update"
+                  v-if="
+                    service.image_update &&
+                    !updating &&
+                    (!busy || 'checking' !== service.image_update.status)
+                  "
                   :text="imageUpdateTooltip(service.image_update)"
                   :ui="{ text: 'whitespace-pre-line' }"
                 >

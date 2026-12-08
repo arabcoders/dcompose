@@ -461,12 +461,19 @@ test('overview attention', async () => {
     stackFilter: 'all',
     stackSearch: '',
     sidebarOpen: false,
-    isCheckingImages: () => false,
+    isCheckingImages: (_node?: string, stack?: string) =>
+      item.stacks.some(
+        (runtime) =>
+          (!stack || stack === runtime.name) &&
+          runtime.services.some((service) => 'checking' === service.image_update?.status),
+      ),
+    isSubmitting: () => false,
     savingNodeOrder: false,
     moveNode: mock(async (_id: string, _target: string) => {}),
     load: mock(async () => {}),
     refreshNodeInfo: mock(async () => []),
     checkImages: mock(async () => {}),
+    runAction: mock(async () => {}),
   })
   const store = { useWorkspaceStore: () => workspace }
   const component = await loadComponent('../../pages/index', {
@@ -632,18 +639,44 @@ test('overview attention', async () => {
     return section ? flatten(section).filter((element) => 'li' === element.type) : []
   }
   expect(updates()).toHaveLength(1)
-  const checkStack = flatten(updates()[0]!).find((element) => 'button' === element.type)
+  const updateAction = () => flatten(updates()[0]!).find((element) => 'button' === element.type)
   stack.busy = false
   await vue.nextTick()
-  await trigger(checkStack, 'onClick')
-  expect(workspace.checkImages).toHaveBeenLastCalledWith('office', 'app')
-  workspace.checkImages.mockClear()
+  await trigger(updateAction(), 'onClick')
+  expect(workspace.runAction).not.toHaveBeenCalled()
+  confirmation = true
+  await trigger(updateAction(), 'onClick')
+  expect(workspace.runAction).toHaveBeenCalledWith('office', 'app', 'update')
+  expect(workspace.checkImages).not.toHaveBeenCalled()
+  confirmation = false
+
+  stack.busy = true
+  stack.updateSort = { status: stack.status, finished: false }
+  delete service.image_update
+  await vue.nextTick()
+  expect(updates()).toHaveLength(1)
+  expect(updateAction()?.props.disabled).toBe(true)
+  expect(updateAction()?.props.loading).toBe(true)
+  expect(count('i-lucide-circle-arrow-up')).toBe(0)
+
+  stack.busy = false
+  stack.updateSort.finished = true
   for (const status of ['checking', 'error', 'current', 'unsupported'] as const) {
     service.image_update = { status, reason: 'registry_error' }
     await vue.nextTick()
     expect(count('i-lucide-circle-arrow-up')).toBe(0)
     expect(updates()).toHaveLength(['checking', 'error'].includes(status) ? 1 : 0)
     expect(attentionRows()).toHaveLength('error' === status ? 1 : 0)
+    if ('checking' === status) {
+      expect(updateAction()?.props.disabled).toBe(true)
+      expect(updateAction()?.props.loading).toBe(true)
+    }
+    if ('error' === status) {
+      expect(updateAction()?.props.disabled).toBe(false)
+      await trigger(updateAction(), 'onClick')
+      expect(workspace.checkImages).toHaveBeenLastCalledWith('office', 'app')
+      workspace.checkImages.mockClear()
+    }
   }
   expect(
     flatten(root).some((element) => 'updates-heading' === element.props['aria-labelledby']),
