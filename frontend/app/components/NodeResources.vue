@@ -10,7 +10,9 @@ import type { NodeResourceStatus, WorkspaceNode } from '~/types'
 import { formatMemoryBytes } from '~/utils/node'
 import { aggregateStackStats, parseStatBytes } from '~/utils/stacks'
 
-const props = defineProps<{ node: WorkspaceNode }>()
+const props = withDefaults(defineProps<{ node: WorkspaceNode; compact?: boolean }>(), {
+  compact: false,
+})
 const workspace = useWorkspaceStore()
 const connected = computed(() => 'connected' === props.node.connection && !props.node.paused)
 const cached = computed(() => workspace.nodeInfoCache[props.node.id])
@@ -165,7 +167,10 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="app-frame min-w-0 overflow-hidden" :aria-busy="loading">
-    <header class="flex items-center justify-between gap-3 border-b border-default px-4 py-3">
+    <header
+      class="flex items-center justify-between border-b border-default"
+      :class="compact ? 'gap-2 px-3 py-1.5 text-sm' : 'gap-3 px-4 py-3'"
+    >
       <slot name="leading" />
       <UTooltip :text="connectionLabel">
         <UIcon
@@ -197,7 +202,7 @@ onBeforeUnmount(() => {
         >{{ node.name }}</NuxtLink
       >
     </header>
-    <div class="space-y-4 p-4">
+    <div :class="compact ? 'space-y-2 px-3 py-2' : 'space-y-4 p-4'">
       <p
         v-if="status"
         role="status"
@@ -215,7 +220,7 @@ onBeforeUnmount(() => {
         <span class="min-w-0">{{ status.text }}</span>
       </p>
       <template v-if="info">
-        <dl class="grid grid-cols-2 gap-4">
+        <dl class="grid grid-cols-2" :class="compact ? 'gap-2 text-sm' : 'gap-4 text-base'">
           <div>
             <dt class="text-xs text-muted">
               <UTooltip
@@ -226,7 +231,7 @@ onBeforeUnmount(() => {
                 >
               </UTooltip>
             </dt>
-            <dd class="mt-1 text-base font-semibold tabular-nums">
+            <dd class="font-semibold tabular-nums" :class="{ 'mt-1': !compact }">
               <span class="text-primary">{{ totals.cpu }}</span>
               <span class="text-muted"> / {{ info.runtime.cpus }} cores</span>
             </dd>
@@ -241,13 +246,13 @@ onBeforeUnmount(() => {
                 >
               </UTooltip>
             </dt>
-            <dd class="mt-1 text-base font-semibold tabular-nums">
+            <dd class="font-semibold tabular-nums" :class="{ 'mt-1': !compact }">
               <span class="text-info">{{ totals.memory }}</span>
               <span class="text-muted"> / {{ formatMemoryBytes(info.runtime.memory_bytes) }}</span>
             </dd>
           </div>
         </dl>
-        <div v-if="consumers.length" class="space-y-3 border-t border-default pt-3">
+        <div v-if="!compact && consumers.length" class="space-y-3 border-t border-default pt-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="inline-flex items-center gap-1.5 text-sm font-medium">
               <UIcon name="i-lucide-layers" class="size-4 text-primary" />Top stacks
@@ -316,9 +321,9 @@ onBeforeUnmount(() => {
             </li>
           </ol>
         </div>
-        <p class="text-xs text-muted">
+        <p v-if="!compact" class="text-xs text-muted">
           Updated
-          <time :datetime="info.checked_at">{{ new Date(info.checked_at).toLocaleString() }}</time>
+          <time :datetime="info.checked_at">{{ sampleUpdated }}</time>
         </p>
       </template>
     </div>

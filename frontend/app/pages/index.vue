@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useLocalStorage } from '@vueuse/core'
 import { useHead } from '#app'
 import { definePageMeta } from '#imports'
 import { NuxtLink } from '#components'
@@ -24,6 +25,9 @@ definePageMeta({ layout: 'workspace' })
 
 const workspace = useWorkspaceStore()
 const { nodes, loading: workspaceLoading } = storeToRefs(workspace)
+const compact = useLocalStorage('overview_compact', false)
+const sectionSpacing = computed(() => (compact.value ? 'space-y-3' : 'space-y-6'))
+const rowPadding = computed(() => (compact.value ? 'py-2' : 'py-3'))
 const { confirmDialog } = useDialog()
 const {
   entries: logEntries,
@@ -228,8 +232,16 @@ useHead({ title: 'Overview' })
 </script>
 
 <template>
-  <div class="min-w-0 space-y-6">
+  <div class="min-w-0" :class="sectionSpacing">
     <div class="flex flex-wrap items-center justify-end gap-2">
+      <UButton
+        :color="compact ? 'primary' : 'neutral'"
+        :variant="compact ? 'soft' : 'outline'"
+        icon="i-lucide-list"
+        :aria-pressed="compact"
+        @click="compact = !compact"
+        >Compact view</UButton
+      >
       <UButton
         color="neutral"
         variant="outline"
@@ -250,7 +262,7 @@ useHead({ title: 'Overview' })
       >
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="grid sm:grid-cols-2 xl:grid-cols-4" :class="compact ? 'gap-2' : 'gap-4'">
       <a
         v-for="count in counts"
         :key="count.href + count.icon"
@@ -273,7 +285,7 @@ useHead({ title: 'Overview' })
       class="app-card overflow-hidden"
       aria-labelledby="attention-heading"
     >
-      <div class="flex items-center gap-2 border-b border-default px-4 py-3">
+      <div class="flex items-center gap-2 border-b border-default px-4" :class="rowPadding">
         <UIcon name="i-lucide-triangle-alert" class="size-4 text-warning" />
         <h2 id="attention-heading" class="text-sm font-semibold text-highlighted">
           Needs attention
@@ -286,7 +298,8 @@ useHead({ title: 'Overview' })
         <li v-for="node in unavailableNodes" :key="node.id">
           <NuxtLink
             :to="`/nodes/${encodeURIComponent(node.id)}`"
-            class="flex min-w-0 items-start gap-3 px-4 py-3 hover:bg-elevated"
+            class="flex min-w-0 items-start gap-3 px-4 hover:bg-elevated"
+            :class="rowPadding"
           >
             <UIcon name="i-lucide-server-off" class="mt-0.5 size-4 shrink-0 text-error" />
             <div class="min-w-0 flex-1 space-y-1">
@@ -319,7 +332,8 @@ useHead({ title: 'Overview' })
         <li v-for="item in issues" :key="`${item.node.id}/${item.stack.name}`">
           <NuxtLink
             :to="`/stacks/${encodeURIComponent(item.node.id)}/${encodeURIComponent(item.stack.name)}`"
-            class="flex min-w-0 items-start gap-3 px-4 py-3 hover:bg-elevated"
+            class="flex min-w-0 items-start gap-3 px-4 hover:bg-elevated"
+            :class="rowPadding"
           >
             <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning" />
             <div class="min-w-0 flex-1 space-y-1">
@@ -374,7 +388,7 @@ useHead({ title: 'Overview' })
       </div>
     </section>
 
-    <div class="min-w-0 space-y-6">
+    <div class="min-w-0" :class="sectionSpacing">
       <section class="min-w-0 space-y-3" aria-labelledby="resources-heading">
         <div class="flex items-center justify-between gap-2">
           <h2
@@ -385,11 +399,15 @@ useHead({ title: 'Overview' })
             Node resources
           </h2>
         </div>
-        <div class="grid items-start gap-4 md:grid-cols-2">
+        <div
+          class="grid items-start md:grid-cols-2"
+          :class="compact ? 'gap-2 xl:grid-cols-3 2xl:grid-cols-4' : 'gap-4'"
+        >
           <NodeResources
             v-for="node in nodes"
             :key="node.id"
             :node="node"
+            :compact="compact"
             :data-node-id="node.id"
             :class="{
               'opacity-50': node.id === draggedNode,
@@ -427,7 +445,8 @@ useHead({ title: 'Overview' })
         aria-labelledby="updates-heading"
       >
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-default px-4 py-3"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-default px-4"
+          :class="rowPadding"
         >
           <h2
             id="updates-heading"
@@ -440,12 +459,20 @@ useHead({ title: 'Overview' })
           <li
             v-for="item in updates"
             :key="`${item.node.id}/${item.stack.name}`"
-            class="space-y-3 px-4 py-3"
+            class="px-4"
+            :class="[
+              rowPadding,
+              compact
+                ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]'
+                : 'space-y-3',
+            ]"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div
+              :class="compact ? 'contents' : 'flex flex-wrap items-center justify-between gap-2'"
+            >
               <NuxtLink
                 :to="`/stacks/${encodeURIComponent(item.node.id)}/${encodeURIComponent(item.stack.name)}`"
-                class="min-w-0 text-sm font-medium text-highlighted hover:text-primary"
+                class="min-w-0 wrap-anywhere text-sm font-medium text-highlighted hover:text-primary"
                 >{{ item.node.name }} / {{ item.stack.name }}</NuxtLink
               >
               <UButton
@@ -453,6 +480,7 @@ useHead({ title: 'Overview' })
                 color="neutral"
                 variant="outline"
                 icon="i-lucide-refresh-cw"
+                :class="compact ? 'col-start-2 row-start-1 sm:col-start-3' : ''"
                 :loading="
                   item.verified && workspace.isCheckingImages(item.node.id, item.stack.name)
                 "
@@ -466,55 +494,84 @@ useHead({ title: 'Overview' })
                 >Check</UButton
               >
             </div>
-            <UBadge v-if="!item.verified" color="warning" variant="subtle">Unverified</UBadge>
-            <div v-for="service in item.services" :key="service.name" class="space-y-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="break-all text-xs font-medium">{{ service.service }}</span>
+            <div
+              :class="
+                compact
+                  ? 'col-span-2 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:col-span-1 sm:col-start-2 sm:row-start-1'
+                  : 'space-y-3'
+              "
+            >
+              <UBadge v-if="!item.verified" color="warning" variant="subtle">Unverified</UBadge>
+              <div
+                v-for="service in item.services"
+                :key="service.name"
+                :class="compact ? 'max-w-full min-w-0' : 'space-y-1'"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <span v-if="!compact" class="break-all text-xs font-medium">
+                    {{ service.service }}
+                  </span>
+                  <UTooltip
+                    v-if="service.image_update"
+                    :text="
+                      compact
+                        ? `${service.image}\n${imageUpdateTooltip(service.image_update)}`
+                        : imageUpdateTooltip(service.image_update)
+                    "
+                    :ui="
+                      compact
+                        ? {
+                            content: 'h-auto max-w-[min(24rem,90vw)]',
+                            text: 'wrap-anywhere whitespace-pre-line',
+                          }
+                        : { text: 'whitespace-pre-line' }
+                    "
+                  >
+                    <UBadge
+                      :icon="
+                        'available' === service.image_update.status
+                          ? 'i-lucide-package'
+                          : 'error' === service.image_update.status
+                            ? 'i-lucide-circle-alert'
+                            : 'i-lucide-loader-circle'
+                      "
+                      size="sm"
+                      variant="subtle"
+                      :color="
+                        'available' === service.image_update.status
+                          ? 'warning'
+                          : 'error' === service.image_update.status
+                            ? 'error'
+                            : 'info'
+                      "
+                      :class="compact ? 'max-w-full wrap-anywhere' : ''"
+                      tabindex="0"
+                      >{{ compact ? `${service.service}: ` : ''
+                      }}{{
+                        'available' === service.image_update.status
+                          ? 'Update'
+                          : 'error' === service.image_update.status
+                            ? 'Failed'
+                            : 'Checking'
+                      }}</UBadge
+                    >
+                  </UTooltip>
+                </div>
+                <p v-if="!compact" class="break-all font-mono text-xs text-muted">
+                  {{ service.image }}
+                </p>
                 <UTooltip
-                  v-if="service.image_update"
-                  :text="imageUpdateTooltip(service.image_update)"
-                  :ui="{ text: 'whitespace-pre-line' }"
+                  v-if="!compact && service.image_update?.checked_at"
+                  :text="formatLogDate(service.image_update.checked_at, 'timestamp')"
                 >
-                  <UBadge
-                    :icon="
-                      'available' === service.image_update.status
-                        ? 'i-lucide-package'
-                        : 'error' === service.image_update.status
-                          ? 'i-lucide-circle-alert'
-                          : 'i-lucide-loader-circle'
-                    "
-                    size="sm"
-                    variant="subtle"
-                    :color="
-                      'available' === service.image_update.status
-                        ? 'warning'
-                        : 'error' === service.image_update.status
-                          ? 'error'
-                          : 'info'
-                    "
-                    tabindex="0"
-                    >{{
-                      'available' === service.image_update.status
-                        ? 'Update'
-                        : 'error' === service.image_update.status
-                          ? 'Failed'
-                          : 'Checking'
-                    }}</UBadge
+                  <span class="inline-flex items-center gap-1 text-xs text-muted" tabindex="0"
+                    ><UIcon name="i-lucide-clock" class="size-3" /><time
+                      :datetime="service.image_update.checked_at"
+                      >{{ formatLogDate(service.image_update.checked_at, 'clock') }}</time
+                    ></span
                   >
                 </UTooltip>
               </div>
-              <p class="break-all font-mono text-xs text-muted">{{ service.image }}</p>
-              <UTooltip
-                v-if="service.image_update?.checked_at"
-                :text="formatLogDate(service.image_update.checked_at, 'timestamp')"
-              >
-                <span class="inline-flex items-center gap-1 text-xs text-muted" tabindex="0"
-                  ><UIcon name="i-lucide-clock" class="size-3" /><time
-                    :datetime="service.image_update.checked_at"
-                    >{{ formatLogDate(service.image_update.checked_at, 'clock') }}</time
-                  ></span
-                >
-              </UTooltip>
             </div>
           </li>
         </ul>
@@ -527,7 +584,8 @@ useHead({ title: 'Overview' })
       aria-labelledby="recent-errors-heading"
     >
       <div
-        class="flex flex-wrap items-center justify-between gap-2 border-b border-default px-4 py-3"
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-default px-4"
+        :class="rowPadding"
       >
         <h2
           id="recent-errors-heading"
@@ -547,7 +605,11 @@ useHead({ title: 'Overview' })
       </UAlert>
       <ul v-if="recentLogs.length" class="divide-y divide-default">
         <li v-for="entry in recentLogs" :key="entry.id" :data-log-id="entry.id">
-          <NuxtLink :to="logsLink(entry)" class="block space-y-2 px-4 py-3 hover:bg-elevated">
+          <NuxtLink
+            :to="logsLink(entry)"
+            class="block px-4 hover:bg-elevated"
+            :class="[rowPadding, compact ? 'space-y-1' : 'space-y-2']"
+          >
             <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
               <UBadge
                 :icon="

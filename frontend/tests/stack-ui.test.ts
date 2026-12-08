@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { compileScript, parse, registerTS } from '@vue/compiler-sfc'
 import * as ts from 'typescript'
 import * as vue from 'vue'
-import { createReusableTemplate } from '@vueuse/core'
+import { createReusableTemplate, useLocalStorage } from '@vueuse/core'
 import type { Component } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type {
@@ -389,7 +389,7 @@ const loadComponent = async (file: string, dependencies: Record<string, unknown>
   })
   const imports: Record<string, unknown> = {
     vue,
-    '@vueuse/core': { createReusableTemplate },
+    '@vueuse/core': { createReusableTemplate, useLocalStorage },
     '@nuxt/ui/components/Tooltip.vue': { default: stub('tooltip') },
     ...dependencies,
   }
