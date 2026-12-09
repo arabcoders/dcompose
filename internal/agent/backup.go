@@ -34,6 +34,9 @@ func (a *agent) backup(ctx context.Context, w http.ResponseWriter) error {
 				return err
 			}
 			if nil != file {
+				if start == len(backup.Files) && unmanagedCompose(file.Data) {
+					break
+				}
 				backup.Files = append(backup.Files, *file)
 			}
 		}

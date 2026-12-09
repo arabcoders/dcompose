@@ -131,7 +131,7 @@ func (a *agent) inventory() ([]string, error) {
 		if nil != err {
 			continue
 		}
-		if _, err := composeFile(dir); nil == err {
+		if _, err := managedComposeFile(dir); nil == err {
 			names = append(names, entry.Name())
 		}
 	}
@@ -210,6 +210,9 @@ func (a *agent) runtimeStatus(ctx context.Context, name string) (stackRuntime, e
 		return s, err
 	}
 	services, err := a.containers(ctx, name, dir)
+	if errors.Is(err, errUnmanagedStack) {
+		return s, err
+	}
 	a.events.mu.Lock()
 	s.Busy = a.events.stacks[name].Busy
 	a.events.mu.Unlock()
@@ -344,7 +347,7 @@ func (a *agent) runtimeEvent(line []byte) {
 	if nil != err {
 		return
 	}
-	if _, err := composeFile(dir); nil != err {
+	if _, err := managedComposeFile(dir); nil != err {
 		return
 	}
 	a.signalRuntime(name)

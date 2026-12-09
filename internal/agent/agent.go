@@ -339,14 +339,15 @@ func (a *agent) getStack(ctx context.Context, w http.ResponseWriter, name string
 	if nil != err {
 		return err
 	}
+	compose, err := readManagedCompose(file)
+	if nil != err {
+		return err
+	}
 	env, err := managedFile(dir, ".env")
 	if nil != err {
 		return err
 	}
-	s := stack{Name: name, Status: "unknown", Services: []service{}}
-	if s.Compose, err = readOptional(file); nil != err {
-		return err
-	}
+	s := stack{Name: name, Status: "unknown", Compose: string(compose), Services: []service{}}
 	if s.Env, err = readOptional(env); nil != err {
 		return err
 	}
@@ -381,6 +382,9 @@ func (a *agent) createStack(ctx context.Context, w http.ResponseWriter, r *http.
 	}
 	defer a.unlockStack(name)
 	if err := a.saveFiles(ctx, name, *input.Compose, input.Env, false, input.Overwrite); nil != err {
+		if errors.Is(err, errUnmanagedStack) {
+			return fault(http.StatusConflict, "destination stack is unmanaged and cannot be overwritten")
+		}
 		return err
 	}
 	respond(w, 200, struct {

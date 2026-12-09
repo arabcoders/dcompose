@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 
 	"github.com/arabcoders/dcompose/internal/engine"
+	"go.yaml.in/yaml/v3"
 )
 
 var composeNames = []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"}
 var stackName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,127}$`)
+var errUnmanagedStack = fault(http.StatusNotFound, "stack not found")
 
 type service = engine.Service
 
@@ -76,6 +79,34 @@ func composeFile(dir string) (string, error) {
 	return "", fault(404, "compose file not found")
 }
 
+func unmanagedCompose(data []byte) bool {
+	var metadata struct {
+		Managed *bool `yaml:"x-dcompose-managed"`
+	}
+	// An invalid Compose draft stays visible so the user can fix it.
+	return nil == yaml.Unmarshal(data, &metadata) && nil != metadata.Managed && !*metadata.Managed
+}
+
+func readManagedCompose(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if nil != err {
+		return nil, err
+	}
+	if unmanagedCompose(data) {
+		return nil, errUnmanagedStack
+	}
+	return data, nil
+}
+
+func managedComposeFile(dir string) (string, error) {
+	file, err := composeFile(dir)
+	if nil != err {
+		return "", err
+	}
+	_, err = readManagedCompose(file)
+	return file, err
+}
+
 func readOptional(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -85,7 +116,7 @@ func readOptional(path string) (string, error) {
 }
 
 func (a *agent) engineStack(name, dir string) (engine.Stack, error) {
-	file, err := composeFile(dir)
+	file, err := managedComposeFile(dir)
 	if nil != err {
 		return engine.Stack{}, err
 	}
@@ -179,6 +210,8 @@ func (a *agent) saveFiles(ctx context.Context, name, compose, env string, valida
 	if errors.As(err, &apiErr) && 404 == apiErr.code {
 		file = filepath.Join(dir, composeNames[0])
 	} else if nil != err {
+		return err
+	} else if _, err := readManagedCompose(file); nil != err {
 		return err
 	}
 	envPath, err := managedFile(dir, ".env")

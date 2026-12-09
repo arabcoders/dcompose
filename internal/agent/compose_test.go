@@ -83,6 +83,52 @@ func TestPortBindings(t *testing.T) {
 	}
 }
 
+func TestUnmanagedStack(t *testing.T) {
+	a, fake := fixture(t)
+	dir := seed(t, a, "demo", "compose.yml")
+	files := map[string]string{
+		"compose.yml":        "services: {}\nx-dcompose-managed: false\n",
+		"docker-compose.yml": "services: {}\n",
+		".env":               "EXAMPLE=value\n",
+	}
+	for name, content := range files {
+		write(t, filepath.Join(dir, name), content)
+	}
+	for _, test := range []struct {
+		method, path, body string
+		code               int
+	}{
+		{"GET", "/stacks/demo", "", 404},
+		{"GET", "/stacks/demo/status", "", 404},
+		{"PUT", "/stacks/demo", `{"compose":"services: {}","env":""}`, 404},
+		{"DELETE", "/stacks/demo", "", 404},
+		{"POST", "/stacks/demo/actions", `{"action":"update","service":"web","automatic":true}`, 404},
+		{"POST", "/images/inspect", `{"stack":"demo"}`, 404},
+		{"POST", "/stacks/demo", `{"compose":"services: {}"}`, 409},
+		{"POST", "/stacks/demo", `{"compose":"services: {}","overwrite":true}`, 409},
+	} {
+		w := request(a, test.method, test.path, test.body)
+		if test.code != w.Code {
+			t.Fatalf("%s %s: %d %s", test.method, test.path, w.Code, w.Body)
+		}
+	}
+	w := request(a, "GET", "/stacks", "")
+	var result struct {
+		Stacks []stack `json:"stacks"`
+	}
+	if 200 != w.Code || nil != json.Unmarshal(w.Body.Bytes(), &result) || 0 != len(result.Stacks) {
+		t.Fatalf("stack list: %d %s", w.Code, w.Body)
+	}
+	for name, want := range files {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); nil != err || want != string(got) {
+			t.Fatalf("changed %s: %q %v", name, got, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(fake, "argv")); !os.IsNotExist(err) {
+		t.Fatal("unmanaged stack invoked the engine")
+	}
+}
+
 // Config-only integration: no images, containers, or Docker daemon are needed.
 func TestComposeEnv(t *testing.T) {
 	if _, err := exec.LookPath("docker"); nil != err {

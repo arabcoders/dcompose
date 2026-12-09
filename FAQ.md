@@ -122,6 +122,17 @@ The server requests checks through the agents, so registries only need to be rea
 cached image indexes across nodes and platforms, digest comparisons remain platform-specific. Registry rate limits
 pause checks for the affected registry/login. Docker or Podman on the node still pulls and recreates services.
 
+## How do I hide a stack from DCompose?
+
+Add this at the top level of `compose.yaml`:
+
+```yaml
+x-dcompose-managed: false
+```
+
+DCompose hides the stack and excludes it from backups. Its name stays reserved.
+Remove the line to manage the stack again.
+
 ## What do stack actions do?
 
 - **Start / Deploy** runs `compose up -d`, applying saved configuration and creating or starting containers.

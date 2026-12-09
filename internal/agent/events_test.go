@@ -163,7 +163,7 @@ func TestRuntimeSignals(t *testing.T) {
 }
 
 func TestInventoryChanges(t *testing.T) {
-	for _, removal := range []string{"directory", "compose"} {
+	for _, removal := range []string{"directory", "compose", "unmanaged"} {
 		t.Run(removal, func(t *testing.T) {
 			a, fake := fixture(t)
 			dir := seed(t, a, "demo", "compose.yaml")
@@ -181,10 +181,13 @@ func TestInventoryChanges(t *testing.T) {
 			if nil != err {
 				t.Fatal(err)
 			}
-			if "directory" == removal {
+			switch removal {
+			case "directory":
 				err = os.RemoveAll(dir)
-			} else {
+			case "compose":
 				err = os.Remove(filepath.Join(dir, "compose.yaml"))
+			case "unmanaged":
+				write(t, filepath.Join(dir, "compose.yaml"), "x-dcompose-managed: false\nservices: {}\n")
 			}
 			if nil != err {
 				t.Fatal(err)
@@ -220,6 +223,14 @@ func TestInventoryChanges(t *testing.T) {
 			unchanged := filepath.Join(a.config.Global.StacksDir, "unchanged") + "\n"
 			if strings.Count(string(calls), unchanged) != strings.Count(string(after), unchanged) {
 				t.Fatal("inventory scan refreshed an unchanged stack")
+			}
+			if "unmanaged" == removal {
+				write(t, filepath.Join(dir, "compose.yaml"), "services: {}\n")
+				data := reader.until(t, "stack.runtime")
+				var state stackRuntime
+				if nil != json.Unmarshal(data, &state) || "demo" != state.Name || "draft" != state.Status {
+					t.Fatalf("restored runtime: %s", data)
+				}
 			}
 		})
 	}
