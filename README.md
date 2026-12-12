@@ -5,45 +5,35 @@
 ![Docker Pulls](https://img.shields.io/docker/pulls/arabcoders/dcompose.svg)
 ![GHCR Pulls](https://ghcr-badge.elias.eu.org/shield/arabcoders/dcompose/dcompose)
 
-DCompose manages your compose stacks on local and remote hosts from one web interface. The project is
-inspired by [Dockge](https://github.com/louislam/dockge).
+Manage Compose stacks on local and remote Docker or Podman hosts from one web interface.
+[Dockge](https://github.com/louislam/dockge) inspired DCompose.
 
 > [!WARNING]
-> DCompose is still in active development and has not reached its first release. Expect bugs and configuration changes.
-
-## Screenshots
+> Before the first release, expect bugs and configuration changes.
 
 ![DCompose dashboard](frontend/public/screenshots/dashboard.jpg)
 
-Choose **Appearance** from the account menu or the palette button on the sign-in page.
-Preview 47 themes or keep the default DCompose colors. [Kado-X follows your theme](FAQ.md#how-do-i-change-the-theme).
-
-## Regular setup
-
-Run one `dcompose` server for the web interface and one `dagent` on each host you want to manage.
-Only `dagent` needs access to Docker or Podman.
+Run one `dcompose` server and one `dagent` per managed host. Only `dagent` needs access to Docker or Podman.
 
 ![One DCompose server connects to a dagent on each host](docs/brand/architecture.png)
 
 ## Installation
 
-On Linux, run the installer and choose server, node, or both:
+On Linux, [install the prerequisites](installation.md#requirements), then choose server, node, or both:
 
 ```sh
 curl -fL https://raw.githubusercontent.com/arabcoders/dcompose/HEAD/install.sh -o install.sh
 bash install.sh
 ```
 
-The installer previews commands by default. Review them, then run `bash install.sh --execute` to install.
+The installer prints the proposed commands. Review them, then run `bash install.sh --execute` to install.
 
-See [Installation](installation.md) for requirements. For manual setup, use the Docker instructions below or the
-[native and Podman instructions](packaging/README.md).
+For manual setup, see [Docker](#docker-deployment), [native services](packaging/README.md) or
+[Podman](packaging/README.md#podman-nodes).
 
 ## Docker deployment
 
-Install Docker with Compose 2.35 or later. For Podman, use the [Podman instructions](packaging/README.md#podman-nodes).
-
-Download [compose.yaml](compose.yaml), then run:
+Install Docker with Compose 2.35 or later. Download [compose.yaml](compose.yaml), then run:
 
 ```sh
 echo "DCOMPOSE_UID=$(id -u)" >> .env
@@ -61,51 +51,33 @@ To add a node on another host, see [connecting nodes](FAQ.md#why-cant-my-node-co
 
 ### Your first stack
 
-Click **Create stack**, choose a connected node and name the stack. Enter its Compose configuration and expand
-**.env** if you need interpolation variables. **Save** writes the files without changing containers;
-**Save and deploy** also starts the stack. A saved stack with no containers is shown as **Draft**.
+Click **Create stack**, choose a connected node and name the stack. Enter the Compose file and any `.env` variables.
+**Save** writes the files without changing containers. **Save and deploy** also starts the stack.
+A saved stack with no containers appears as **Draft**.
 
 For existing deployments, see [using existing stacks](FAQ.md#how-do-i-use-existing-stacks).
 
 ### Private registries
 
-Open **Settings > Registries** to add your registry logins. You can import Docker's `config.json`, edit the entries,
-and choose which ones to save. Each entry keeps its Docker auth fields, with an optional label and a background-check setting.
-Credentials stored in a helper or OS keychain must be entered manually.
-
-Enable background checks on the account you want the global checker to use. Pulls, deployments,
-manual checks and checks with their own timer can use any matching login, preferring accounts not used for background checks.
-
-DCompose sends saved credentials to every node, including changes made while a node was disconnected. You don't need
-to mount your host's Docker configuration. See [automatic updates](FAQ.md#how-do-i-enable-automatic-updates) to opt in to updates.
-
-### Updating containers
-
-From your installation directory, run:
-
-```sh
-docker compose pull
-docker compose up -d
-```
-
-For release tags and native binaries, see [upgrading](installation.md#upgrading).
+In **Settings > Registries**, add logins or import selected entries from Docker's `config.json`.
+Enter credentials from helpers or keychains manually. Every node receives saved logins, including changes made while offline.
+See [how automatic updates use registry logins](FAQ.md#how-do-i-enable-automatic-updates).
 
 ## Security
 
 > [!IMPORTANT]
 > Anyone who can sign in can edit stacks and open container shells. Treat access to DCompose like access to your hosts.
 
-Create your account before making the site public. Put it behind an HTTPS reverse proxy and allow only the server
-to reach your nodes. If you use SSO, limit access to the client at your identity provider. Everyone it accepts signs 
-in as the same administrator.
+Create your account before making the site public. Use an HTTPS reverse proxy and allow only the server to reach your nodes.
+For SSO, restrict access at your identity provider. Everyone it accepts signs in as the same administrator.
 
 ## Documentation
 
+- [Installation](installation.md) and [upgrades](installation.md#upgrading)
 - [Server configuration](dcompose.example.toml)
 - [Node configuration](dagent.example.toml)
 - [FAQ](FAQ.md)
 - [Security policy](SECURITY.md)
-- [Contributing](CONTRIBUTING.md)
 
 ## Project policy
 

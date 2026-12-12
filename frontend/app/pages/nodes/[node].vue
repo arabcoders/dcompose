@@ -11,7 +11,7 @@ import KadoPose from '~/components/KadoPose.vue'
 import StatCard from '~/components/StatCard.vue'
 import { useWorkspaceStore } from '~/store/workspace'
 import type { NodeResourceStatus } from '~/types'
-import { formatAgentUptime, formatMemoryBytes } from '~/utils/node'
+import { formatAgentUptime, formatAgentVersion, formatMemoryBytes } from '~/utils/node'
 
 definePageMeta({ layout: 'workspace' })
 
@@ -87,7 +87,7 @@ const status = computed<NodeResourceStatus | null>(() => {
 const details = computed(() => [
   {
     label: 'Node version',
-    value: node.value?.health?.version ? `v${node.value.health.version}` : 'Unavailable',
+    value: formatAgentVersion(node.value?.health),
   },
   { label: 'Address', value: node.value?.public_host || 'Not configured' },
   {

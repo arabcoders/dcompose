@@ -1,3 +1,14 @@
+import type { NodeHealth } from '~/types'
+
+export const formatAgentVersion = (health: NodeHealth | null | undefined): string => {
+  const version = health?.version
+  const sha = health?.commit_sha
+  if (('dev' === version || 'master' === version) && sha && 'unknown' !== sha) {
+    return `${version} ${sha.slice(0, 7)}`
+  }
+  return version || 'Unavailable'
+}
+
 export const formatMemoryBytes = (bytes: number): string => {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
   const unit =
