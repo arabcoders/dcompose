@@ -66,6 +66,7 @@ jobs:
 
       - name: Build frontend
         env:
+          DCOMPOSE_BUILD_REPO_URL: ${{ vars.DCOMPOSE_BUILD_REPO_URL || format('{0}/{1}', github.server_url, github.repository) }}
           NUXT_PUBLIC_VERSION: ${{ steps.build-info.outputs.version }}
           NUXT_PUBLIC_COMMIT_SHA: ${{ steps.build-info.outputs.commit_sha }}
           NUXT_PUBLIC_BUILD_DATE: ${{ steps.build-info.outputs.build_date }}

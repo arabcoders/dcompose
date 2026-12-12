@@ -7,8 +7,10 @@ ARG VERSION=dev
 ARG COMMIT_SHA
 ARG BUILD_DATE
 ARG BRANCH
-RUN if [ ! -f frontend/exported/index.html ]; then \
+ARG BUILD_REPO_URL
+RUN if [ -n "$BUILD_REPO_URL" ] || [ ! -f frontend/exported/index.html ]; then \
       bun --cwd=$PWD/frontend/ install --frozen-lockfile && \
+      DCOMPOSE_BUILD_REPO_URL="$BUILD_REPO_URL" \
       NUXT_PUBLIC_VERSION="$VERSION" NUXT_PUBLIC_COMMIT_SHA="${COMMIT_SHA:-unknown}" \
       NUXT_PUBLIC_BUILD_DATE="${BUILD_DATE:-unknown}" NUXT_PUBLIC_BRANCH="${BRANCH:-unknown}" \
       bun --cwd=$PWD/frontend/ generate; \

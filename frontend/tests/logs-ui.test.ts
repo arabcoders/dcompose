@@ -119,7 +119,11 @@ const loadComponent = async (path: string, dependencies: Record<string, unknown>
       esModuleInterop: false,
     },
   })
-  const imports: Record<string, unknown> = { vue, ...dependencies }
+  const imports: Record<string, unknown> = {
+    vue,
+    '~/components/KadoEmpty.vue': { default: stub('empty') },
+    ...dependencies,
+  }
   const exports = {} as { default: Component }
   const run = new Function('require', 'exports', outputText) as (
     require: (name: string) => unknown,

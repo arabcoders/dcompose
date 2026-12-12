@@ -7,6 +7,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
+import KadoPose from '~/components/KadoPose.vue'
 import StatCard from '~/components/StatCard.vue'
 import { useWorkspaceStore } from '~/store/workspace'
 import type { NodeResourceStatus } from '~/types'
@@ -223,7 +224,19 @@ onBeforeUnmount(() => {
             'text-muted': 'muted' === status.tone,
           }"
         >
+          <KadoPose
+            v-if="!info || !connected"
+            :pose="
+              status.spin || 'loading' === node.connection || 'reconnecting' === node.connection
+                ? 'dagent-working'
+                : connected
+                  ? 'error'
+                  : 'dagent-offline'
+            "
+            class="size-16 shrink-0"
+          />
           <UIcon
+            v-else
             :name="status.icon"
             class="size-3.5 shrink-0"
             :class="{ 'animate-spin': status.spin }"

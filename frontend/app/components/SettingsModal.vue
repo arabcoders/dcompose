@@ -7,6 +7,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import AgentVersion from '~/components/AgentVersion.vue'
+import AppearancePicker from '~/components/AppearancePicker.vue'
+import KadoPose from '~/components/KadoPose.vue'
 import RegistrySettings from '~/components/RegistrySettings.vue'
 import { useAuthStore } from '~/store/auth'
 import { useRealtimeStore } from '~/store/realtime'
@@ -339,7 +341,7 @@ watch(
   () => [props.open, props.section] as const,
   ([open, section]) => {
     if (open) {
-      if ('registries' !== section) {
+      if ('nodes' === section || 'account' === section) {
         void load()
       }
       return
@@ -366,7 +368,19 @@ onBeforeUnmount(() => {
     @close="emit('update:open', false)"
   />
   <UModal
-    v-if="'registries' !== section"
+    v-if="'appearance' === section"
+    :open="open"
+    title="Appearance"
+    :ui="{ content: 'sm:max-w-sm' }"
+    @update:open="(value: boolean) => emit('update:open', value)"
+  >
+    <template #body>
+      <KadoPose pose="happy" face class="mx-auto mb-3 size-20" />
+      <AppearancePicker />
+    </template>
+  </UModal>
+  <UModal
+    v-else-if="'registries' !== section"
     :open="open"
     :title="modalTitle"
     :dismissible="!busy"
@@ -651,7 +665,9 @@ onBeforeUnmount(() => {
           color="success"
           title="Connection successful"
           :description="`Node version: ${testResult.version}`"
-        />
+        >
+          <template #leading><KadoPose pose="success" face class="size-10" /></template>
+        </UAlert>
       </form>
     </template>
     <template v-if="!showNode && !removingNode" #footer>

@@ -94,7 +94,10 @@
         <UButton size="xs" color="error" variant="outline" @click="refresh">Retry</UButton>
       </template>
     </UAlert>
-    <div class="app-card overflow-hidden rounded-none">
+    <p v-if="!selectedLevels.length" class="text-sm text-muted">
+      Select at least one level to view logs.
+    </p>
+    <div v-else-if="!error || filtered.length" class="app-card overflow-hidden rounded-none">
       <div
         ref="container"
         class="max-h-[65vh] min-h-96 overflow-y-auto font-mono text-sm"
@@ -193,15 +196,12 @@
             </button>
           </div>
         </article>
-        <p v-if="!loading && !filtered.length" class="p-10 text-center text-sm text-toned">
-          {{
-            !selectedLevels.length
-              ? 'Select at least one level to view logs.'
-              : error
-                ? 'Log history could not be loaded. Retry to reconnect.'
-                : 'No matching logs.'
-          }}
-        </p>
+        <KadoEmpty
+          v-if="!loading && !filtered.length"
+          embedded
+          class="min-h-96"
+          :title="hasFilters ? 'No matching logs' : 'No logs yet'"
+        />
         <div v-if="loading && !entries.length" class="p-10 text-center" role="status">
           <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-toned" />
         </div>
@@ -224,6 +224,7 @@ import USelect from '@nuxt/ui/components/Select.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import ClearLogsButton from '~/components/ClearLogsButton.vue'
+import KadoEmpty from '~/components/KadoEmpty.vue'
 import PageHeader from '~/components/PageHeader.vue'
 import LogDetailModal from '~/components/LogDetailModal.vue'
 import { useLogs } from '~/composables/useLogs'
@@ -311,6 +312,12 @@ const levelFilterLabel = computed(() =>
 const detailsOpen = ref(false)
 const selectedLog = ref<LogEntry | null>(null)
 const filtered = computed(() => entries.value)
+const hasFilters = computed(
+  () =>
+    !!query.value.trim() ||
+    'all' !== selectedNode.value ||
+    selectedLevels.value.length !== logLevels.length,
+)
 const logLevelIcon = (value: LogLevel): string =>
   ({
     error: 'i-lucide-circle-x',

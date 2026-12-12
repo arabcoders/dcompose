@@ -98,6 +98,7 @@ const loadComponent = async (file: string, dependencies: Record<string, unknown>
   })
   const imports: Record<string, unknown> = {
     vue,
+    '~/components/KadoPose.vue': { default: stub('mascot') },
     ...dependencies,
   }
   const exports = {} as { default: Component }

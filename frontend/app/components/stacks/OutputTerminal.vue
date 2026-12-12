@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useNuxtApp } from '#app'
+import { useColorMode } from '#imports'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -13,6 +15,8 @@ const emit = defineEmits<{ input: [data: string]; resize: [cols: number, rows: n
 const surface = ref<HTMLElement | null>(null)
 const host = ref<HTMLElement | null>(null)
 const empty = ref(true)
+const { active } = useNuxtApp().$appearance
+const colorMode = useColorMode()
 let terminal: Terminal | null = null
 let observer: ResizeObserver | null = null
 
@@ -61,6 +65,19 @@ onMounted(() => {
     output.focus()
   }
 })
+
+watch(
+  [active, () => colorMode.value],
+  () => {
+    if (terminal && surface.value) {
+      terminal.options.theme = {
+        ...terminal.options.theme,
+        foreground: getComputedStyle(surface.value).color,
+      }
+    }
+  },
+  { flush: 'post' },
+)
 
 onBeforeUnmount(() => {
   observer?.disconnect()

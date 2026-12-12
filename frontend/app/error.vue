@@ -3,8 +3,12 @@
     <main class="app-shell-surface flex min-h-screen items-start justify-center px-4 py-8 sm:px-6">
       <UCard class="w-full max-w-4xl" :ui="{ body: 'p-0 sm:p-0' }">
         <div class="space-y-6 px-4 py-5 sm:px-6 sm:py-6 lg:px-7">
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div class="min-w-0 space-y-2">
+          <div class="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+            <KadoPose
+              :pose="404 === error.status ? 'focused' : 'error'"
+              class="size-24 shrink-0 self-center sm:size-28"
+            />
+            <div class="min-w-0 space-y-2 sm:flex-1">
               <div class="flex flex-wrap items-center gap-2 text-sm text-toned">
                 <UIcon name="i-lucide-triangle-alert" class="size-4 text-warning" />
                 <span>DCompose error</span>
@@ -24,7 +28,7 @@
               </p>
             </div>
 
-            <div class="flex shrink-0 items-center gap-2 lg:justify-end">
+            <div class="flex flex-wrap items-center gap-2 sm:w-full lg:w-auto">
               <UButton
                 color="neutral"
                 variant="outline"
@@ -97,6 +101,7 @@ import UApp from '@nuxt/ui/components/App.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UCard from '@nuxt/ui/components/Card.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
+import KadoPose from '~/components/KadoPose.vue'
 
 defineProps<{ error: NuxtError }>()
 

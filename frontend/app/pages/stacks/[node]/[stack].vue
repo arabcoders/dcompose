@@ -15,6 +15,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import Editor from '~/components/Editor.vue'
 import CreateCopyModal from '~/components/CreateCopyModal.vue'
+import KadoEmpty from '~/components/KadoEmpty.vue'
+import KadoPose from '~/components/KadoPose.vue'
 import StatCard from '~/components/StatCard.vue'
 import ContainerShell from '~/components/stacks/ContainerShell.vue'
 import RunCommandImport from '~/components/stacks/RunCommandImport.vue'
@@ -32,6 +34,7 @@ import {
   imageUpdateTooltip,
   stackStatusLabel,
   containerCreatedAt,
+  containerProblem,
   containerUptime,
   parseStackStats,
   aggregateStackStats,
@@ -158,7 +161,7 @@ const active = computed(() =>
   runtime.value?.services.some((service) => 'running' === service.state),
 )
 const containerNames = computed(() =>
-  (runtime.value?.services ?? []).map((service) => service.name),
+  active.value ? (runtime.value?.services ?? []).map((service) => service.name) : [],
 )
 const statsStopped = computed(() => {
   const state = selectedRuntime.value
@@ -196,9 +199,27 @@ const startStats = () => {
     statsStream.start({ type: 'stats', node: node.value, resource: name.value })
   }
 }
+const containerIndicator = (service: Service) => {
+  if (!connected.value) {
+    return { pose: 'offline', color: 'neutral' } as const
+  }
+  if ('restarting' === service.state) {
+    return { pose: 'updating', color: 'warning' } as const
+  }
+  if (containerProblem(service)) {
+    return { pose: 'error', color: 'error' } as const
+  }
+  if ('running' === service.state) {
+    return 'starting' === service.health
+      ? ({ pose: 'assembling', color: 'warning' } as const)
+      : ({ pose: 'happy', color: 'success' } as const)
+  }
+  return { pose: 'idle', color: 'neutral' } as const
+}
 const servicesWithStats = computed(() =>
   (runtime.value?.services ?? []).map((service) => ({
     ...service,
+    indicator: containerIndicator(service),
     stats: stats.value?.find((item) => service.name === item.name),
   })),
 )
@@ -754,13 +775,23 @@ onBeforeUnmount(() => {
       {{ runtime ? 'Refreshing stack...' : 'Loading stack...' }}
     </div>
     <template v-if="!workspace.error && !workspace.streamError">
-      <UAlert v-if="error" color="error" :title="error" />
+      <UAlert v-if="error" color="error" :title="error" class="items-center">
+        <template #leading>
+          <KadoPose pose="error" face class="size-10 shrink-0" />
+        </template>
+      </UAlert>
       <p
         v-else-if="connectionError"
         role="status"
         class="flex items-center gap-2 text-sm text-muted"
       >
+        <KadoPose
+          v-if="!runtime"
+          :pose="selectedNode && !connected ? 'dagent-offline' : 'focused'"
+          class="size-20 shrink-0"
+        />
         <UIcon
+          v-else
           :name="'paused' === selectedNode?.connection ? 'i-lucide-pause' : 'i-lucide-unplug'"
           class="size-4 shrink-0"
         />
@@ -811,13 +842,7 @@ onBeforeUnmount(() => {
 
       <div v-if="runtime || isNew" class="stack-workspace grid min-w-0 items-start gap-4">
         <section class="min-w-0 space-y-4" aria-label="Containers">
-          <UAlert
-            v-if="!runtime?.services.length"
-            color="neutral"
-            variant="soft"
-            icon="i-lucide-container"
-            title="No containers"
-          />
+          <KadoEmpty v-if="!runtime?.services.length" title="No containers" />
           <template v-else>
             <StatCard
               v-for="service in servicesWithStats"
@@ -827,6 +852,20 @@ onBeforeUnmount(() => {
               icon="i-lucide-container"
               :aria-label="service.name"
             >
+              <template #leading>
+                <KadoPose
+                  :pose="service.indicator.pose"
+                  face
+                  class="size-10 [--kado-success:currentColor]"
+                  :class="{
+                    'text-success': 'success' === service.indicator.color,
+                    'text-warning': 'warning' === service.indicator.color,
+                    'text-error': 'error' === service.indicator.color,
+                    'text-muted': 'neutral' === service.indicator.color,
+                    grayscale: !connected,
+                  }"
+                />
+              </template>
               <template #label>
                 <h3
                   class="break-all text-sm font-semibold tracking-normal text-highlighted normal-case"
@@ -899,21 +938,16 @@ onBeforeUnmount(() => {
                 >
                   Up {{ containerUptime(service, now) }}
                 </UBadge>
-                <UBadge
-                  icon="i-lucide-container"
-                  :color="
-                    'unhealthy' === service.health || 'dead' === service.state
-                      ? 'error'
-                      : 'running' === service.state
-                        ? 'starting' === service.health
-                          ? 'warning'
-                          : 'success'
-                        : 'neutral'
-                  "
-                  size="sm"
-                  variant="subtle"
-                  >{{ `${service.state}${service.health ? ` / ${service.health}` : ''}` }}</UBadge
-                >
+                <UBadge :color="service.indicator.color" size="sm" variant="subtle">
+                  {{ service.state }}{{ service.health ? ` / ${service.health}` : '' }}
+                  <span
+                    v-if="
+                      ('exited' === service.state || 'stopped' === service.state) &&
+                      undefined !== service.exit_code
+                    "
+                    >({{ service.exit_code }})</span
+                  >
+                </UBadge>
                 <UTooltip
                   v-if="service.auto_update || service.check_interval"
                   :text="

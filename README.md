@@ -15,10 +15,15 @@ inspired by [Dockge](https://github.com/louislam/dockge).
 
 ![DCompose dashboard](frontend/public/screenshots/dashboard.jpg)
 
+Choose **Appearance** from the account menu or the palette button on the sign-in page.
+Preview 47 themes or keep the default DCompose colors. [Kado-X follows your theme](FAQ.md#how-do-i-change-the-theme).
+
 ## Regular setup
 
 Run one `dcompose` server for the web interface and one `dagent` on each host you want to manage.
 Only `dagent` needs access to Docker or Podman.
+
+![One DCompose server connects to a dagent on each host](docs/brand/architecture.png)
 
 ## Installation
 

@@ -24,23 +24,26 @@ const tileClass = computed(() => {
 
 <template>
   <div class="app-card p-3">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0 flex-1 space-y-1">
-        <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-toned">
-          <slot name="label" :label="label">{{ label }}</slot>
-        </div>
-        <div class="flex min-w-0 items-baseline gap-1.5">
-          <slot name="value" :value="value">
-            <UTooltip :text="tooltip || String(value)" class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold text-highlighted">
-                {{ value }}
-              </span>
-            </UTooltip>
-          </slot>
-          <span v-if="hint" class="truncate text-xs text-toned">{{ hint }}</span>
+    <div class="flex items-start justify-between gap-3" :class="{ 'flex-wrap': $slots.status }">
+      <div class="flex min-w-0 flex-auto items-start gap-3">
+        <slot name="leading" />
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-toned">
+            <slot name="label" :label="label">{{ label }}</slot>
+          </div>
+          <div class="flex min-w-0 items-baseline gap-1.5">
+            <slot name="value" :value="value">
+              <UTooltip :text="tooltip || String(value)" class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-semibold text-highlighted">
+                  {{ value }}
+                </span>
+              </UTooltip>
+            </slot>
+            <span v-if="hint" class="truncate text-xs text-toned">{{ hint }}</span>
+          </div>
         </div>
       </div>
-      <div v-if="$slots.status" class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+      <div v-if="$slots.status" class="flex flex-wrap items-center gap-1.5">
         <slot name="status" />
       </div>
       <span

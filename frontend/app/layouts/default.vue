@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useStorage } from '@vueuse/core'
 import { useRoute } from '#app'
-import { useColorMode } from '#imports'
 import { NuxtLink, NuxtLoadingIndicator } from '#components'
 import UBreadcrumb from '@nuxt/ui/components/Breadcrumb.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
@@ -19,6 +18,7 @@ import UInput from '@nuxt/ui/components/Input.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import AppFooter from '~/components/AppFooter.vue'
+import AppearanceMenu from '~/components/AppearanceMenu.vue'
 import BackupModal from '~/components/BackupModal.vue'
 import CreateStackModal from '~/components/CreateStackModal.vue'
 import Dialog from '~/components/Dialog.vue'
@@ -32,7 +32,6 @@ import { useWorkspaceStore } from '~/store/workspace'
 import { notification } from '~/utils'
 
 const route = useRoute()
-const colorMode = useColorMode()
 const auth = useAuthStore()
 const workspace = useWorkspaceStore()
 const { nodes, loading, load } = useWorkspace()
@@ -83,12 +82,6 @@ const openCreate = () => {
   showCreate.value = true
 }
 
-const cycleTheme = () => {
-  const preferences = ['system', 'light', 'dark']
-  const current = preferences.indexOf(colorMode.preference)
-  colorMode.preference = preferences[(current + 1) % preferences.length] ?? 'system'
-}
-
 const signOut = async () => {
   const { status } = await confirmDialog({ message: 'Sign out?', confirmText: 'Sign out' })
   if (!status) {
@@ -122,14 +115,9 @@ const accountMenuItems = computed(() => [
       },
     },
     {
-      label: `Theme: ${colorMode.preference}`,
-      icon:
-        'light' === colorMode.preference
-          ? 'i-lucide-sun'
-          : 'dark' === colorMode.preference
-            ? 'i-lucide-moon'
-            : 'i-lucide-monitor',
-      onSelect: cycleTheme,
+      label: 'Appearance',
+      icon: 'i-lucide-palette',
+      onSelect: () => workspace.openSettings('appearance'),
     },
   ],
   [{ label: 'Sign out', icon: 'i-lucide-log-out', color: 'error' as const, onSelect: signOut }],
@@ -170,15 +158,15 @@ onMounted(load)
             aria-label="DCompose home"
             @click="sidebarOpen = false"
           >
-            <span
-              class="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-default bg-elevated/80 shadow-sm"
+            <svg viewBox="0 0 48 54" class="size-9 shrink-0 fill-primary" aria-hidden="true">
+              <path
+                d="M0 12 24 0 48 12 24 25Z M0 20 24 33 48 20 48 26 24 39 0 26Z M0 34 24 47 48 34 48 40 24 53 0 40Z"
+              />
+              <rect x="34.5" y="26.75" width="6.75" height="3.75" rx=".75" class="fill-secondary" />
+            </svg>
+            <span v-if="!sidebarCollapsed" class="text-xl font-bold tracking-tight text-highlighted"
+              >DCompose</span
             >
-              <img src="/favicon.png" alt="DCompose" class="size-7 rounded-md object-contain" />
-            </span>
-            <div v-if="!sidebarCollapsed" class="min-w-0">
-              <p class="text-sm font-semibold text-highlighted">DCompose</p>
-              <p class="text-xs text-toned">Stacks Management</p>
-            </div>
           </NuxtLink>
         </template>
         <template #default="{ collapsed: sidebarCollapsed, collapse }">
@@ -288,6 +276,7 @@ onMounted(load)
                   <span class="hidden xl:inline">Logs</span>
                 </UButton>
               </UTooltip>
+              <div class="hidden sm:flex"><AppearanceMenu /></div>
               <UDropdownMenu :items="accountMenuItems" :content="{ align: 'end' }">
                 <UButton
                   color="neutral"

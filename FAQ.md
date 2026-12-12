@@ -14,6 +14,17 @@ The directory name becomes the Compose project name. Match the existing project 
 to avoid creating a separate deployment. DCompose selects the first filename in the order above, it doesn't
 automatically merge override files. Keep relative bind paths valid and give the node access to any supporting files.
 
+## How do I change the theme?
+
+Open **Appearance** from the account menu or select the palette button in the header or on the sign-in page.
+Choose **System**, **Light** or **Dark** for the color mode. DCompose starts in dark mode.
+
+Open **Theme** and type a name to filter the list. Hover over a theme or use the arrow keys to preview it.
+Select a theme to save it in this browser, or press Escape to cancel the preview.
+Choose **Default** to restore the original colors.
+
+Kado-X, the DCompose mascot, and the small drones that represent `dagent` use the selected colors.
+
 ## How do I reset my password?
 
 Replace `admin` with your username. For a native install, use your service account and configuration path.

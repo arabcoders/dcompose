@@ -199,7 +199,40 @@ export interface SettingsResponse extends AppVersion {
   nodes: Array<SettingsNode>
 }
 
-export type SettingsSection = 'nodes' | 'account' | 'registries'
+export type SettingsSection = 'nodes' | 'account' | 'registries' | 'appearance'
+
+export interface ThemePalette {
+  background: string
+  foreground: string
+  action: string
+  secondary: string
+  info: string
+  success: string
+  warning: string
+  error: string
+  surfaces?: { muted: string; panel: string; selected: string }
+}
+
+export interface Theme {
+  id: string
+  name: string
+  light: ThemePalette
+  dark: ThemePalette
+}
+
+export type KadoPoseName =
+  | 'default'
+  | 'assembling'
+  | 'happy'
+  | 'idle'
+  | 'focused'
+  | 'offline'
+  | 'error'
+  | 'success'
+  | 'updating'
+  | 'dagent-online'
+  | 'dagent-offline'
+  | 'dagent-working'
 
 export interface RegistryCredential {
   id: string

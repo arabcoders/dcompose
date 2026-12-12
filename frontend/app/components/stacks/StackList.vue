@@ -11,13 +11,8 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UPopover from '@nuxt/ui/components/Popover.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
-import type {
-  StackListProps,
-  StackRuntime,
-  StackStatus,
-  WorkspaceNode,
-  WorkspaceStack,
-} from '~/types'
+import KadoPose from '~/components/KadoPose.vue'
+import type { StackListProps, StackRuntime, WorkspaceNode, WorkspaceStack } from '~/types'
 import { useDialog } from '~/composables/useDialog'
 import { useWorkspaceStore } from '~/store/workspace'
 import { notification } from '~/utils'
@@ -29,14 +24,44 @@ const route = useRoute()
 const workspace = useWorkspaceStore()
 const { confirmDialog } = useDialog()
 const collapsed = defineModel<Record<string, boolean>>('collapsed', { required: true })
-const [DefineStacks, ReuseStacks] = createReusableTemplate<{
-  node: WorkspaceNode
-  select: () => void
-}>()
+const nodeIndicators = {
+  connected: { pose: 'dagent-online', label: 'Connected', color: 'text-success' },
+  loading: { pose: 'dagent-working', label: 'Connecting', color: 'text-warning' },
+  reconnecting: { pose: 'dagent-working', label: 'Reconnecting', color: 'text-warning' },
+  unavailable: { pose: 'dagent-offline', label: 'Unavailable', color: 'text-error' },
+  paused: { pose: 'dagent-offline', label: 'Paused', color: 'text-muted' },
+} as const
+
+const stackIndicators = {
+  running: { pose: 'happy', color: 'text-success' },
+  partial: { pose: 'focused', color: 'text-warning' },
+  stopped: { pose: 'idle', color: 'text-error' },
+  draft: { pose: 'default', color: 'text-muted' },
+  unknown: { pose: 'offline', color: 'text-muted' },
+} as const
+
+const stackIndicator = (node: WorkspaceNode, stack: WorkspaceStack) => {
+  if ('connected' !== node.connection) {
+    return { ...stackIndicators.unknown, label: 'Unverified' }
+  }
+  if (stack.loading || stack.busy) {
+    return {
+      pose: 'updating',
+      color: 'text-info',
+      label: stack.loading ? 'Loading' : 'Busy',
+    } as const
+  }
+  if (stack.error) {
+    return { pose: 'error', color: 'text-error', label: 'Error' } as const
+  }
+  return { ...stackIndicators[stack.status], label: stackStatusLabel(stack.status) }
+}
+
 const hasImageUpdates = (stack: StackRuntime) =>
   stack.services.some((service) => 'available' === service.image_update?.status)
 const autoUpdateCount = (stack: StackRuntime) =>
   stack.services.filter((service) => service.auto_update).length
+const filtering = computed(() => props.search || 'all' !== props.status)
 const filteredNodes = computed(() =>
   props.nodes.map((node) => {
     const stacks = node.stacks
@@ -49,10 +74,20 @@ const filteredNodes = computed(() =>
               : stackSortStatus(stack) === props.status)),
       )
       .sort(compareStacks)
+      .map((stack) => ({ ...stack, indicator: stackIndicator(node, stack) }))
 
-    return { ...node, stacks, updateCount: stacks.filter(hasImageUpdates).length }
+    return {
+      ...node,
+      stacks,
+      indicator: nodeIndicators[node.connection],
+      updateCount: stacks.filter(hasImageUpdates).length,
+    }
   }),
 )
+const [DefineStacks, ReuseStacks] = createReusableTemplate<{
+  node: (typeof filteredNodes.value)[number]
+  select: () => void
+}>()
 
 const bulkActions = [
   { action: 'update', label: 'Update', icon: 'i-lucide-cloud-download' },
@@ -194,18 +229,6 @@ const runBulk = async ({ action, label }: BulkAction) => {
   }
 }
 
-const statusClass = (status: StackStatus) => {
-  if ('running' === status) {
-    return 'bg-success'
-  }
-  if ('partial' === status) {
-    return 'bg-warning'
-  }
-  if ('stopped' === status) {
-    return 'bg-error'
-  }
-  return 'bg-muted'
-}
 const selected = (node: string, stack: string) =>
   route.params.node === node && route.params.stack === stack
 </script>
@@ -249,12 +272,12 @@ const selected = (node: string, stack: string) =>
           :ui="{ title: 'text-xs', icon: 'size-4 animate-spin' }"
         />
         <UAlert
-          v-else-if="'connected' === node.connection && 0 === node.stacks.length && !node.loading"
+          v-else-if="'connected' === node.connection && 0 === node.stacks.length"
           color="neutral"
           variant="soft"
-          :icon="search || 'all' !== status ? 'i-lucide-search-x' : 'i-lucide-layers'"
-          :title="search || 'all' !== status ? 'No matching stacks' : 'No stacks'"
-          class="mt-2 p-2"
+          :icon="filtering ? 'i-lucide-search-x' : 'i-lucide-layers'"
+          :title="filtering ? 'No matching stacks' : 'No stacks'"
+          class="mt-2 items-center p-2"
           :ui="{ title: 'text-xs', icon: 'size-4' }"
         />
         <div v-for="stack in node.stacks" :key="stack.name" class="flex min-w-0 items-center">
@@ -270,7 +293,7 @@ const selected = (node: string, stack: string) =>
           <NuxtLink
             :to="`/stacks/${encodeURIComponent(node.id)}/${encodeURIComponent(stack.name)}`"
             :aria-current="selected(node.id, stack.name) ? 'page' : undefined"
-            class="group flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-2 text-sm transition focus-visible:outline-2 focus-visible:outline-primary"
+            class="group flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-2 text-sm transition focus-visible:outline-2 focus-visible:outline-primary"
             :class="
               selected(node.id, stack.name)
                 ? 'bg-primary/10 font-medium text-primary'
@@ -278,10 +301,20 @@ const selected = (node: string, stack: string) =>
             "
             @click="select"
           >
-            <span
-              class="size-2 shrink-0 rounded-full"
-              :class="stack.loading ? 'animate-pulse bg-muted' : statusClass(stack.status)"
-            />
+            <span class="relative shrink-0" :class="stack.indicator.color">
+              <KadoPose
+                :pose="stack.indicator.pose"
+                face
+                class="size-5 [--kado-success:currentColor]"
+                :class="{
+                  'motion-safe:animate-pulse': 'updating' === stack.indicator.pose,
+                  grayscale: 'offline' === stack.indicator.pose,
+                }"
+              />
+              <span
+                class="absolute -right-0.5 bottom-0 size-1.5 rounded-full bg-current ring-1 ring-default"
+              />
+            </span>
             <span class="min-w-0 flex-1 truncate">{{ stack.name }}</span>
             <UTooltip
               v-if="autoUpdateCount(stack)"
@@ -298,9 +331,7 @@ const selected = (node: string, stack: string) =>
                 <span class="sr-only">Updates available</span>
               </span>
             </UTooltip>
-            <span class="text-[10px] text-muted">{{
-              stack.loading ? 'Loading' : stackStatusLabel(stack.status)
-            }}</span>
+            <span class="text-[10px] text-muted">{{ stack.indicator.label }}</span>
           </NuxtLink>
         </div>
       </div>
@@ -330,24 +361,18 @@ const selected = (node: string, stack: string) =>
           :content="{ side: 'right', align: 'start' }"
           :ui="{ content: 'w-72 max-w-[calc(100vw-2rem)] p-2' }"
         >
-          <UTooltip :text="node.name">
+          <UTooltip :text="`${node.name}: ${node.indicator.label}`">
             <UButton
-              :aria-label="node.name"
-              :icon="'paused' === node.connection ? 'i-lucide-pause' : 'i-lucide-server'"
+              :aria-label="`${node.name}: ${node.indicator.label}`"
               color="neutral"
               :variant="route.params.node === node.id ? 'soft' : 'ghost'"
-              class="relative w-full justify-center"
-              :ui="{
-                leadingIcon:
-                  'connected' === node.connection
-                    ? 'text-success'
-                    : 'paused' === node.connection
-                      ? 'text-muted'
-                      : 'unavailable' === node.connection
-                        ? 'text-error'
-                        : 'text-warning',
-              }"
+              class="relative w-full justify-center p-0"
             >
+              <KadoPose
+                :pose="node.indicator.pose"
+                class="node-drone"
+                :class="node.indicator.color"
+              />
               <span
                 v-if="0 < node.updateCount"
                 class="absolute top-1 right-1 size-2 rounded-full bg-warning"
@@ -357,7 +382,9 @@ const selected = (node: string, stack: string) =>
             </UButton>
           </UTooltip>
           <template #content="{ close }">
-            <p class="truncate px-2 py-2 text-xs font-semibold text-highlighted">{{ node.name }}</p>
+            <p class="truncate px-2 py-2 text-xs font-semibold text-highlighted">
+              {{ node.name }}: {{ node.indicator.label }}
+            </p>
             <div class="max-h-80 overflow-y-auto">
               <ReuseStacks
                 :node="node"
@@ -374,41 +401,27 @@ const selected = (node: string, stack: string) =>
         <template v-else>
           <button
             type="button"
-            class="flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md px-2.5 py-2 text-start text-sm font-medium transition-colors hover:bg-elevated/60 focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md ps-0.5 pe-2 py-0.5 text-start text-sm font-medium transition-colors hover:bg-elevated/60 focus-visible:outline-2 focus-visible:outline-primary"
             :class="route.params.node === node.id ? 'text-primary' : 'text-default'"
-            :aria-label="`${collapsed[node.id] ? 'Expand' : 'Collapse'} stacks on ${node.name}${0 < node.updateCount ? `, ${node.updateCount} with updates` : ''}`"
+            :aria-label="`${collapsed[node.id] ? 'Expand' : 'Collapse'} stacks on ${node.name}, ${node.indicator.label}${0 < node.updateCount ? `, ${node.updateCount} with updates` : ''}`"
             :aria-expanded="!collapsed[node.id]"
             @click="collapsed[node.id] = !collapsed[node.id]"
           >
-            <UTooltip
-              :text="
-                'connected' === node.connection
-                  ? 'Connected'
-                  : 'paused' === node.connection
-                    ? 'Paused'
-                    : 'loading' === node.connection
-                      ? 'Connecting'
-                      : 'reconnecting' === node.connection
-                        ? 'Reconnecting'
-                        : 'Unavailable'
-              "
-            >
-              <UIcon
-                :name="'paused' === node.connection ? 'i-lucide-pause' : 'i-lucide-server'"
-                class="size-3.5 shrink-0"
-                :class="
-                  'connected' === node.connection
-                    ? 'text-success'
-                    : 'paused' === node.connection
-                      ? 'text-muted'
-                      : 'unavailable' === node.connection
-                        ? 'text-error'
-                        : 'text-warning'
-                "
+            <UTooltip :text="node.indicator.label">
+              <KadoPose
+                :pose="node.indicator.pose"
+                class="node-drone"
+                :class="node.indicator.color"
               />
             </UTooltip>
-            <span class="min-w-0 flex-1 truncate">
-              {{ node.name }}
+            <span class="min-w-0 flex-1">
+              <span class="block truncate">{{ node.name }}</span>
+              <span
+                v-if="'connected' !== node.connection"
+                class="block truncate text-xs"
+                :class="node.indicator.color"
+                >{{ node.indicator.label }}</span
+              >
             </span>
             <UTooltip
               v-if="0 < node.updateCount"
@@ -450,3 +463,12 @@ const selected = (node: string, stack: string) =>
     </div>
   </nav>
 </template>
+
+<style scoped>
+.node-drone {
+  width: 2.5rem;
+  height: 2.5rem;
+  --kado-secondary: currentColor;
+  --kado-success: currentColor;
+}
+</style>

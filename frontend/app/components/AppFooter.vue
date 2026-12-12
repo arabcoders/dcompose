@@ -5,28 +5,30 @@ import { NuxtLink } from '#components'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 
-const projectUrl = 'https://github.com/arabcoders/dcompose'
 const runtimeConfig = useRuntimeConfig()
+const { repoUrl } = runtimeConfig.public
+const repoHost = new URL(repoUrl).host
 const version = computed(() => runtimeConfig.public.version)
 const buildDate = computed(() => runtimeConfig.public.buildDate)
 const branch = computed(() => runtimeConfig.public.branch)
 const commitSha = computed(() => runtimeConfig.public.commitSha)
 const hasCommit = computed(() => '' !== commitSha.value && 'unknown' !== commitSha.value)
 const shortCommit = computed(() => commitSha.value.slice(0, 7))
-const commitUrl = computed(() => `${projectUrl}/commit/${commitSha.value}`)
+const commitUrl = computed(() => `${repoUrl}/commit/${commitSha.value}`)
 </script>
 
 <template>
   <footer class="mt-auto border-t border-default pt-6 text-xs text-muted">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <NuxtLink
-        :to="projectUrl"
+        :to="repoUrl"
         target="_blank"
         rel="noopener noreferrer"
         class="inline-flex items-center gap-2 font-semibold text-highlighted"
       >
-        <UIcon name="i-lucide-github" class="size-4" />
+        <UIcon name="i-lucide-git-fork" class="size-4 shrink-0" />
         <span>DCompose</span>
+        <span class="font-normal break-all text-muted">{{ repoHost }}</span>
       </NuxtLink>
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span>{{ version }}</span>

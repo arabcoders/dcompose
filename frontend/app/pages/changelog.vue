@@ -10,6 +10,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import USwitch from '@nuxt/ui/components/Switch.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
+import KadoPose from '~/components/KadoPose.vue'
 import PageHeader from '~/components/PageHeader.vue'
 import type { Changelog } from '~/types'
 import { parse_api_response } from '~/utils'
@@ -178,10 +179,13 @@ onBeforeUnmount(() => lifecycle.abort())
         v-else-if="'unavailable' === source"
         color="warning"
         variant="soft"
-        icon="i-lucide-cloud-off"
+        class="items-center"
         title="Changelog unavailable"
         description="Neither the live feed nor the bundled history could be loaded."
       >
+        <template #leading>
+          <KadoPose pose="offline" class="size-20 shrink-0" />
+        </template>
         <template #actions>
           <UButton
             color="neutral"
