@@ -122,6 +122,27 @@ The server requests checks through the agents, so registries only need to be rea
 cached image indexes across nodes and platforms, digest comparisons remain platform-specific. Registry rate limits
 pause checks for the affected registry/login. Docker or Podman on the node still pulls and recreates services.
 
+## Why does my stack show Partly running after a job succeeds?
+
+By default, DCompose expects every service to keep running. For a job that runs once, add this label to the service:
+
+```yaml
+services:
+  migrate:
+    image: example/migrate:latest
+    labels:
+      io.dcompose.oneshot: 'true'
+```
+
+Deploy the stack to apply the label. If the job exits with code 0 and the other services keep running,
+DCompose shows the stack as Running. The container still shows its exit code.
+
+To apply this rule to every service on the node, set `ignore_successful_exits = true` under `[global]`
+in [agent.toml](dagent.example.toml) and restart `dagent`. The default is `false`.
+This option also covers manually stopped services that exit with code 0.
+
+A nonzero or missing exit code does not count as success. A fully stopped stack still shows Stopped.
+
 ## How do I hide a stack from DCompose?
 
 Add this at the top level of `compose.yaml`:

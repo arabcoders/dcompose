@@ -140,24 +140,29 @@ func (a *agent) containers(ctx context.Context, name, dir string) ([]service, er
 	return a.engine.Containers(ctx, s)
 }
 
-func stackStatus(services []service) string {
+func (a *agent) stackStatus(services []service) string {
 	if 0 == len(services) {
 		return "draft"
 	}
-	running, stopped := 0, 0
+	running, stopped, completed := 0, 0, 0
 	for _, s := range services {
 		switch s.State {
 		case "running":
 			running++
-		case "exited", "created", "dead":
+		case "exited":
+			stopped++
+			if nil != s.ExitCode && 0 == *s.ExitCode && (s.OneShot || a.config.Global.IgnoreSuccessfulExits) {
+				completed++
+			}
+		case "created", "dead":
 			stopped++
 		}
 	}
-	if len(services) == running {
-		return "running"
-	}
 	if len(services) == stopped {
 		return "stopped"
+	}
+	if len(services) == running+completed {
+		return "running"
 	}
 	if 0 < running {
 		return "partial"

@@ -36,13 +36,14 @@ type config struct {
 }
 
 type globalConfig struct {
-	NodeID             string `toml:"node_id,omitempty"`
-	Paired             bool   `toml:"paired"`
-	Engine             string `toml:"engine"`
-	Listen             string `toml:"listen"`
-	LogLevel           string `toml:"log_level"`
-	StacksDir          string `toml:"stacks_dir"`
-	ImageCheckInterval string `toml:"image_check_interval"`
+	NodeID                string `toml:"node_id,omitempty"`
+	Paired                bool   `toml:"paired"`
+	Engine                string `toml:"engine"`
+	Listen                string `toml:"listen"`
+	LogLevel              string `toml:"log_level"`
+	StacksDir             string `toml:"stacks_dir"`
+	ImageCheckInterval    string `toml:"image_check_interval"`
+	IgnoreSuccessfulExits bool   `toml:"ignore_successful_exits"`
 }
 
 type authConfig struct {

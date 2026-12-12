@@ -221,7 +221,7 @@ func (a *agent) runtimeStatus(ctx context.Context, name string) (stackRuntime, e
 		s.Error = "container status is unavailable"
 		return s, nil
 	}
-	s.Services, s.Status = services, stackStatus(services)
+	s.Services, s.Status = services, a.stackStatus(services)
 	return s, nil
 }
 

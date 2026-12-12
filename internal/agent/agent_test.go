@@ -466,6 +466,57 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestOneShotStatus(t *testing.T) {
+	a, fake := fixture(t)
+	seed(t, a, "demo", "compose.yaml")
+	write(t, filepath.Join(fake, "container-labels-job"), `{"io.dcompose.oneshot":"true"}`)
+	write(t, filepath.Join(fake, "ps"), `[{"State":"running"},{"Name":"job","State":"exited","ExitCode":0}]`)
+
+	for _, path := range []string{"/stacks/demo", "/stacks/demo/status"} {
+		w := request(a, "GET", path, "")
+		var result stack
+		if err := json.Unmarshal(w.Body.Bytes(), &result); nil != err || "running" != result.Status || 2 != len(result.Services) {
+			t.Fatalf("%s: %s %v", path, w.Body, err)
+		}
+		job := result.Services[1]
+		if "exited" != job.State || nil == job.ExitCode || 0 != *job.ExitCode {
+			t.Fatalf("%s: %+v", path, job)
+		}
+	}
+}
+
+func TestSuccessfulExits(t *testing.T) {
+	a, _ := fixture(t)
+	web := service{State: "running"}
+	job := service{State: "exited", ExitCode: new(0), OneShot: true}
+	worker := service{State: "exited", ExitCode: new(0)}
+	if got := a.stackStatus([]service{web, job, worker}); "partial" != got {
+		t.Fatalf("unlabeled exit: %s", got)
+	}
+
+	c, err := readConfig(configFixture(t, "ignore_successful_exits = true", ""))
+	if nil != err {
+		t.Fatal(err)
+	}
+	a.config = c
+	if got := a.stackStatus([]service{web, job, worker}); "running" != got {
+		t.Fatalf("node-wide setting: %s", got)
+	}
+	if got := a.stackStatus([]service{job, worker}); "stopped" != got {
+		t.Fatalf("all exited: %s", got)
+	}
+	for _, s := range []service{
+		{State: "exited", OneShot: true, ExitCode: new(1)},
+		{State: "exited", OneShot: true},
+		{State: "dead", OneShot: true, ExitCode: new(0)},
+		{State: "created", ExitCode: new(0)},
+	} {
+		if got := a.stackStatus([]service{web, s}); "partial" != got {
+			t.Fatalf("%+v: %s", s, got)
+		}
+	}
+}
+
 func TestOperations(t *testing.T) {
 	a, fake := fixture(t)
 	seed(t, a, "demo", "compose.yaml")

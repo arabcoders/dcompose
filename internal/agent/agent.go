@@ -353,7 +353,7 @@ func (a *agent) getStack(ctx context.Context, w http.ResponseWriter, name string
 	}
 	if services, err := a.containers(ctx, name, dir); nil == err {
 		s.Services = services
-		s.Status = stackStatus(services)
+		s.Status = a.stackStatus(services)
 	} else {
 		if context.Canceled == ctx.Err() {
 			slog.Debug(fmt.Sprintf("Container status request for stack %q was canceled: %v", name, err), "stack", name, "error", err)

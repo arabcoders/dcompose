@@ -28,6 +28,10 @@ listen = "0.0.0.0:9077"
 # with stacks_dir = "/backup/docker/compose" under [global] in config/dagent/agent.toml.
 stacks_dir = "/opt/stacks"
 
+# By default, only services with io.dcompose.oneshot="true" can exit successfully
+# without making a running stack appear partly running. Set true for all services on this node.
+ignore_successful_exits = false
+
 # Startup generates this ID if absent. Keep it with the configuration.
 # node_id = "6d35ad08fe3547fc"
 # Successful pairing consumes the temporary token and saves true here.

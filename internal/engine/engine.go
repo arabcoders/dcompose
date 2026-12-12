@@ -77,6 +77,7 @@ type Service struct {
 	State         string        `json:"state"`
 	Health        string        `json:"health"`
 	ExitCode      *int          `json:"exit_code,omitempty"`
+	OneShot       bool          `json:"-"`
 	Status        string        `json:"status,omitempty"`
 	CreatedAt     string        `json:"created_at,omitempty"`
 	StartedAt     string        `json:"started_at,omitempty"`
