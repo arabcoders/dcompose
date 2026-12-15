@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -719,7 +718,7 @@ func (s *Server) imageCheckFailed(key imageStackKey, revision uint64, err error)
 	s.publishImagesLocked(key)
 }
 
-func (s *Server) requestImageChecks(w http.ResponseWriter, r *http.Request, node, stack string, body []byte) {
+func (s *Server) requestImageChecks(w http.ResponseWriter, r *http.Request, node, stack, container string) {
 	config, _ := s.snapshot()
 	if config.Nodes[node].Paused {
 		apiError(w, http.StatusConflict, errNodePaused.Error())
@@ -749,10 +748,6 @@ func (s *Server) requestImageChecks(w http.ResponseWriter, r *http.Request, node
 	}
 	stop := context.AfterFunc(nodeContext, cancel)
 	defer stop()
-	var input struct {
-		Container string `json:"container"`
-	}
-	_ = json.Unmarshal(body, &input)
 	var payload map[string]json.RawMessage
 	var inspected protocol.ImageInspectResponse
 	if "" != stack {
@@ -787,10 +782,10 @@ func (s *Server) requestImageChecks(w http.ResponseWriter, r *http.Request, node
 		payload = make(map[string]json.RawMessage)
 		payload["name"], _ = json.Marshal(stack)
 		payload["services"], _ = json.Marshal(services)
-		if "" != input.Container {
+		if "" != container {
 			found := false
 			for _, service := range services {
-				if input.Container == service.Name {
+				if container == service.Name {
 					found = true
 				}
 			}
@@ -813,7 +808,7 @@ func (s *Server) requestImageChecks(w http.ResponseWriter, r *http.Request, node
 	refs := make(map[string]bool)
 	images := make(map[string]bool)
 	for _, image := range inspected.Images {
-		if "" == input.Container || input.Container == image.Service.Name {
+		if "" == container || container == image.Service.Name {
 			service := image.Service
 			service.ID = image.ID
 			if s.images.stacks[imageStackKey{node, stack}].checked[service.Name].available(service) {
@@ -827,21 +822,21 @@ func (s *Server) requestImageChecks(w http.ResponseWriter, r *http.Request, node
 			continue
 		}
 		for _, service := range state.services {
-			if ("" != input.Container && input.Container != service.Name) || state.checked[service.Name].available(service) {
+			if ("" != container && container != service.Name) || state.checked[service.Name].available(service) {
 				continue
 			}
 			images[service.Image] = true
 			refs[state.checked[service.Name].key.Ref] = true
 			delete(state.checked, service.Name)
 		}
-		if "" == input.Container || (state.manual && nil == state.selected) {
+		if "" == container || (state.manual && nil == state.selected) {
 			state.selected = nil
 		} else {
 			selected := make(map[string]bool)
 			for name := range state.selected {
 				selected[name] = true
 			}
-			selected[input.Container] = true
+			selected[container] = true
 			state.selected = selected
 		}
 		state.manual = true
@@ -976,12 +971,4 @@ func (s *Server) startImageUpdate(ctx context.Context, key imageStackKey) {
 	if s.images.stacks[key] == state {
 		s.invalidateImagesLocked(key.node, key.stack, nil)
 	}
-}
-
-func imageStackRoute(path string) string {
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if 2 <= len(parts) && "stacks" == parts[0] {
-		return parts[1]
-	}
-	return ""
 }

@@ -15,12 +15,12 @@ import (
 const registryRequestLimit = 1 << 20
 const registryResponseLimit = 8 << 20
 
-func (a *agent) registryRequest(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
+func (a *agent) registryRequest(w http.ResponseWriter, r *http.Request) error {
 	var input protocol.RegistryRequest
 	if err := decodeBody(r, &input); nil != err {
 		return err
 	}
-	output, err := relayRegistry(ctx, input, http.DefaultTransport)
+	output, err := relayRegistry(r.Context(), input, http.DefaultTransport)
 	if nil != err {
 		return err
 	}

@@ -121,11 +121,12 @@ Registry rate limits pause checks for the affected registry or login.
 
 ## Where can I see what changed after an update?
 
-The overview shows recent updates including failures. When you update a stack, each service that changed gets 
-its own entry. Open a stack to see the last successful update for each service.
+The overview lists manual and automatic updates, including failed attempts.
+After a successful stack update, each service whose image changed gets its own entry.
+Open a stack to see the last successful update for each service.
 
-Each node keeps the latest 500 results in `state/updates.json` under its configuration directory. Clearing the logs 
-preserves this history.
+Each node keeps the latest 500 results in `state/updates.json` under its configuration directory.
+Clearing the logs preserves this history.
 
 ## Why does my stack show Partly running after a job succeeds?
 

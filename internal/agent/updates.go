@@ -96,7 +96,7 @@ func (a *agent) readUpdates() (updateHistory, error) {
 	return history, nil
 }
 
-func (a *agent) listUpdates(w http.ResponseWriter) error {
+func (a *agent) listUpdates(w http.ResponseWriter, _ *http.Request) error {
 	history, err := a.readUpdates()
 	if nil != err {
 		return err

@@ -96,58 +96,14 @@ func (input nodeInput) node(existing NodeConfig) NodeConfig {
 	return node
 }
 
-func (s *Server) settings(w http.ResponseWriter, r *http.Request, path string) {
-	if "/api/settings/registries" == path {
-		if "GET" == r.Method {
-			c, _ := s.snapshot()
-			jsonResponse(w, 200, publicRegistries(c.Registries))
-			return
-		}
-		if "PUT" == r.Method {
-			s.saveRegistries(w, r)
-			return
-		}
-	}
-	if "/api/settings/node-order" == path && "PUT" == r.Method {
-		s.saveNodeOrder(w, r)
-		return
-	}
-	if "/api/settings/nodes/pair" == path && "POST" == r.Method {
-		s.pairNode(w, r)
-		return
-	}
-	if "/api/settings/nodes/test" == path && "POST" == r.Method {
-		s.testNode(w, r)
-		return
-	}
-	if "/api/settings/account" == path && "POST" == r.Method {
-		s.account(w, r)
-		return
-	}
-	if "/api/settings" == path {
-		if "GET" == r.Method {
-			c, _ := s.snapshot()
-			jsonResponse(w, 200, s.publicSettings(c))
-			return
-		}
-	}
-	if "/api/settings/nodes" == path && "POST" == r.Method {
-		s.saveNode(w, r, "")
-		return
-	}
-	if id, ok := strings.CutPrefix(path, "/api/settings/nodes/"); ok {
-		if identity.MatchString(id) {
-			if "PUT" == r.Method {
-				s.saveNode(w, r, id)
-				return
-			}
-			if "DELETE" == r.Method {
-				s.deleteNode(w, r, id)
-				return
-			}
-		}
-	}
-	apiError(w, 404, "Not found.")
+func (s *Server) settings(w http.ResponseWriter, _ *http.Request) {
+	c, _ := s.snapshot()
+	jsonResponse(w, 200, s.publicSettings(c))
+}
+
+func (s *Server) registries(w http.ResponseWriter, _ *http.Request) {
+	c, _ := s.snapshot()
+	jsonResponse(w, 200, publicRegistries(c.Registries))
 }
 
 // Caller holds configMu. Existing snapshots retain their clients until requests end.
@@ -233,7 +189,8 @@ func (s *Server) saveNodeOrder(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, map[string]string{"status": "ok"})
 }
 
-func (s *Server) saveNode(w http.ResponseWriter, r *http.Request, id string) {
+func (s *Server) saveNode(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	var connection nodeConnectionRequest
 	if !decodeBody(w, r, &connection, 32<<10) {
 		return
@@ -312,7 +269,8 @@ func (s *Server) writeNode(w http.ResponseWriter, input nodeInput, existing Node
 	jsonResponse(w, 200, publicNode(input.ID, node))
 }
 
-func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request, id string) {
+func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
 	c := cloneConfig(s.config)

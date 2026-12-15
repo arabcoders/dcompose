@@ -168,15 +168,17 @@ func TestNodeInfoLeaderCancel(t *testing.T) {
 		var calls atomic.Int32
 		driver := &sharedInfoEngine{entered: make(chan struct{}, 4), release: make(chan struct{}), calls: &calls}
 		a := &agent{ctx: context.Background(), engine: driver}
-		leader := make(chan struct{})
+		leader := make(chan error, 1)
 		responses := make(chan engine.NodeInfo, 1)
 		leaderCtx, cancelLeader := context.WithCancel(context.Background())
 		go func() {
-			defer close(leader)
-			_ = a.nodeInfo(leaderCtx, httptest.NewRecorder())
+			leader <- a.nodeInfo(leaderCtx, httptest.NewRecorder())
 		}()
 		<-driver.entered
 		cancelLeader()
+		if err := <-leader; context.Canceled != err {
+			t.Fatalf("leader cancellation: %v", err)
+		}
 		// The overlapping waiter still receives the original sample.
 		go func() {
 			w := httptest.NewRecorder()
@@ -191,7 +193,6 @@ func TestNodeInfoLeaderCancel(t *testing.T) {
 		}()
 		synctest.Wait()
 		close(driver.release)
-		<-leader
 		waiter := <-responses
 		if 1 != calls.Load() || "home" != waiter.Runtime.Name || waiter.CheckedAt.IsZero() {
 			t.Fatalf("waiter info after leader cancel: %+v, %d calls", waiter, calls.Load())

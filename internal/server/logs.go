@@ -89,7 +89,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusOK, page)
 }
 
-func (s *Server) clearActiveLog(w http.ResponseWriter) {
+func (s *Server) clearActiveLog(w http.ResponseWriter, _ *http.Request) {
 	if nil == s.logHistory {
 		apiError(w, http.StatusServiceUnavailable, "Operational log history is not enabled.")
 		return

@@ -9,7 +9,8 @@ import (
 	"github.com/arabcoders/dcompose/internal/protocol"
 )
 
-func (a *agent) inspectImages(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
+func (a *agent) inspectImages(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
 	var input protocol.ImageInspectRequest
 	if err := decodeBody(r, &input); nil != err {
 		return err

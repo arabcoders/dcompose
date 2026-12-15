@@ -30,7 +30,7 @@ type operationSnapshot struct {
 	ExitCode *int   `json:"exit_code"`
 }
 
-func (a *agent) listRelays(w http.ResponseWriter) {
+func (a *agent) listRelays(w http.ResponseWriter, _ *http.Request) {
 	type summary struct {
 		ID     string `json:"id"`
 		Stack  string `json:"stack"`

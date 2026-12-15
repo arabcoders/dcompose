@@ -65,7 +65,8 @@ func (a *agent) resolveShellContainer(ctx context.Context, stack, reference stri
 	return a.engine.ResolveContainer(ctx, s, reference)
 }
 
-func (a *agent) createShell(ctx context.Context, w http.ResponseWriter, r *http.Request, stack string) error {
+func (a *agent) createShell(w http.ResponseWriter, r *http.Request, stack string) error {
+	ctx := r.Context()
 	shell, cols, rows := "sh", 120, 30
 	input := struct {
 		Container string  `json:"container"`
@@ -235,29 +236,30 @@ func shellSize(cols, rows int) bool {
 	return 1 <= cols && 500 >= cols && 1 <= rows && 500 >= rows
 }
 
-func (a *agent) shellRequest(w http.ResponseWriter, r *http.Request, parts []string) error {
+func (a *agent) lookupShell(id string) *shellSession {
 	a.mu.Lock()
-	s := a.shells[parts[1]]
-	a.mu.Unlock()
+	defer a.mu.Unlock()
+	return a.shells[id]
+}
+
+func (a *agent) deleteShell(w http.ResponseWriter, r *http.Request) error {
+	s := a.lookupShell(r.PathValue("id"))
 	if nil == s {
 		return fault(404, "shell not found")
 	}
-	if 2 == len(parts) && http.MethodDelete == r.Method {
-		s.requestClose()
-		select {
-		case <-s.done:
-			if err := a.retryShellCleanup(s); nil != err {
-				return fault(502, "shell cleanup failed. Retry closing the shell when the container engine is available")
-			}
-			respond(w, 200, struct {
-				Status string `json:"status"`
-			}{"ok"})
-			return nil
-		case <-r.Context().Done():
-			return r.Context().Err()
+	s.requestClose()
+	select {
+	case <-s.done:
+		if err := a.retryShellCleanup(s); nil != err {
+			return fault(502, "shell cleanup failed. Retry closing the shell when the container engine is available")
 		}
+		respond(w, 200, struct {
+			Status string `json:"status"`
+		}{"ok"})
+		return nil
+	case <-r.Context().Done():
+		return r.Context().Err()
 	}
-	return fault(404, "route not found")
 }
 
 func (s *shellSession) writeInput(data string) error {
