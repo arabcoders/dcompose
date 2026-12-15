@@ -43,6 +43,17 @@
     --accent-soft: rgb(79 70 229 / 0.18);
   }
 
+  :root[data-dcompose-theme] #spa-loading-page {
+    --bg: var(--theme-background);
+    --bg-deep: var(--theme-muted);
+    --panel: var(--theme-panel);
+    --border: var(--theme-border-subtle);
+    --text: var(--theme-foreground);
+    --muted: var(--theme-text-muted);
+    --accent: var(--theme-action);
+    --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+
   #spa-loading-page::before {
     content: '';
     position: absolute;
@@ -74,9 +85,9 @@
     gap: 0.95rem;
   }
 
-  #spa-loading-page .brand img {
-    width: 2.8rem;
-    height: 2.8rem;
+  #spa-loading-page .brand svg {
+    width: 5rem;
+    height: 5rem;
     flex: none;
     display: block;
     object-fit: contain;
@@ -103,13 +114,6 @@
     font-weight: 700;
   }
 
-  #spa-loading-page .description {
-    margin: 1rem 0 0;
-    color: var(--muted);
-    font-size: 0.96rem;
-    line-height: 1.55;
-  }
-
   #spa-loading-page .loader {
     margin-top: 1.2rem;
     height: 0.32rem;
@@ -128,12 +132,6 @@
     animation: spa-loading-slide 1.35s ease-in-out infinite;
   }
 
-  #spa-loading-page .hint {
-    margin: 0.95rem 0 0;
-    font-size: 0.82rem;
-    color: var(--muted);
-  }
-
   @keyframes spa-loading-slide {
     0% {
       transform: translateX(-130%);
@@ -148,10 +146,6 @@
     #spa-loading-page .loading-card {
       min-width: min(400px, 100%);
       padding: 1.3rem;
-    }
-
-    #spa-loading-page .brand {
-      align-items: flex-start;
     }
 
     #spa-loading-page h1 {
@@ -169,17 +163,14 @@
 <div id="spa-loading-page">
   <main class="loading-card" role="status" aria-live="polite" aria-busy="true">
     <div class="brand">
-      <img src="/favicon.png" alt="" aria-hidden="true" />
+      <div aria-hidden="true"><!-- kado-assembling --></div>
 
       <div class="brand-copy">
         <p class="label">DCompose</p>
-        <h1>Loading App</h1>
+        <h1>Loading workspace</h1>
       </div>
     </div>
 
-    <p class="description">Getting the interface ready.</p>
-
     <div class="loader" aria-hidden="true"></div>
-    <p class="hint">Please wait.</p>
   </main>
 </div>

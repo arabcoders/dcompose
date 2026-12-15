@@ -178,7 +178,7 @@ func TestSocketCommands(t *testing.T) {
 		}},
 		{"cleanup", []string{""}, func(p *Podman) error { return p.CleanupShell(context.Background(), id, "session") }},
 		{"changed", []string{image, id}, func(p *Podman) error {
-			_, err := p.ImageChanged(context.Background(), engine.Service{Name: "demo"})
+			_, _, err := p.ImageChange(context.Background(), engine.Service{Name: "demo"})
 			return err
 		}},
 		{"inspect", []string{image, readFixture(t, "image-inspect.json")}, func(p *Podman) error {

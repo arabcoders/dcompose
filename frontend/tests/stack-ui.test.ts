@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { compileScript, parse, registerTS } from '@vue/compiler-sfc'
 import * as ts from 'typescript'
 import * as vue from 'vue'
-import { createReusableTemplate } from '@vueuse/core'
+import { createReusableTemplate, useLocalStorage } from '@vueuse/core'
 import type { Component } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type {
@@ -108,8 +108,14 @@ test('node header', async () => {
     '#components': { NuxtLink: stub('a') },
     '@nuxt/ui/components/Alert.vue': { default: stub('alert') },
     '@nuxt/ui/components/Badge.vue': { default: stub('badge') },
+    '@nuxt/ui/components/Button.vue': { default: stub('bulk-button') },
+    '@nuxt/ui/components/Checkbox.vue': { default: stub('checkbox') },
+    '@nuxt/ui/components/DropdownMenu.vue': { default: stub('bulk-menu') },
     '@nuxt/ui/components/Icon.vue': { default: stub('icon') },
+    '~/composables/useDialog': { useDialog: () => ({}) },
+    '~/store/workspace': { useWorkspaceStore: () => ({ isSubmitting: () => false }) },
     '~/utils/stacks': await import('../app/utils/stacks'),
+    '~/utils': { notification: () => {} },
   })
   const collapsed = vue.reactive<Record<string, boolean>>({ node: true })
   const selected = mock(() => {})
@@ -262,6 +268,8 @@ test('compact stacks', async () => {
     '@nuxt/ui/components/Alert.vue': { default: stub('alert') },
     '@nuxt/ui/components/Badge.vue': { default: stub('badge') },
     '@nuxt/ui/components/Button.vue': { default: stub('button') },
+    '@nuxt/ui/components/Checkbox.vue': { default: stub('checkbox') },
+    '@nuxt/ui/components/DropdownMenu.vue': { default: stub('bulk-menu') },
     '@nuxt/ui/components/Icon.vue': { default: stub('icon') },
     '@nuxt/ui/components/Popover.vue': {
       default: vue.defineComponent({
@@ -271,7 +279,10 @@ test('compact stacks', async () => {
             vue.h('popover', [slots.default?.(), slots.content?.({ close })]),
       }),
     },
+    '~/composables/useDialog': { useDialog: () => ({}) },
+    '~/store/workspace': { useWorkspaceStore: () => ({ isSubmitting: () => false }) },
     '~/utils/stacks': await import('../app/utils/stacks'),
+    '~/utils': { notification: () => {} },
   })
   const collapsed = vue.reactive<Record<string, boolean>>({ node: true })
   const filters = vue.reactive({ search: '', status: 'all', compact: true })
@@ -378,8 +389,11 @@ const loadComponent = async (file: string, dependencies: Record<string, unknown>
   })
   const imports: Record<string, unknown> = {
     vue,
-    '@vueuse/core': { createReusableTemplate },
+    '@vueuse/core': { createReusableTemplate, useLocalStorage },
+    '~/components/KadoEmpty.vue': { default: stub('empty') },
+    '~/components/RelativeTime.vue': { default: stub('relative-time') },
     '@nuxt/ui/components/Tooltip.vue': { default: stub('tooltip') },
+    '~/components/KadoPose.vue': { default: stub('mascot') },
     ...dependencies,
   }
   const exports = {} as { default: Component }
@@ -450,12 +464,19 @@ test('overview attention', async () => {
     stackFilter: 'all',
     stackSearch: '',
     sidebarOpen: false,
-    isCheckingImages: () => false,
+    isCheckingImages: (_node?: string, stack?: string) =>
+      item.stacks.some(
+        (runtime) =>
+          (!stack || stack === runtime.name) &&
+          runtime.services.some((service) => 'checking' === service.image_update?.status),
+      ),
+    isSubmitting: () => false,
     savingNodeOrder: false,
     moveNode: mock(async (_id: string, _target: string) => {}),
     load: mock(async () => {}),
     refreshNodeInfo: mock(async () => []),
     checkImages: mock(async () => {}),
+    runAction: mock(async () => {}),
   })
   const store = { useWorkspaceStore: () => workspace }
   const component = await loadComponent('../../pages/index', {
@@ -523,7 +544,47 @@ test('overview attention', async () => {
   expect(count('i-lucide-triangle-alert')).toBe(1)
   expect(count('i-lucide-server')).toBe('1 / 1')
   expect(startLogs).toHaveBeenCalledTimes(1)
-  for (const id of ['updates-heading', 'busy-heading', 'recent-errors-heading']) {
+  item.updates = Array.from({ length: 5 }, (_, i) => ({
+    stack: 'app',
+    service: 'web',
+    image: 'example',
+    result: 'success',
+    updated_at: `2026-01-0${5 - i}T00:00:00Z`,
+  }))
+  item.updates.unshift({
+    stack: 'app',
+    service: '',
+    image: '',
+    source: 'manual',
+    result: 'failed',
+    updated_at: '2026-01-06T00:00:00Z',
+  })
+  await vue.nextTick()
+  const history = () =>
+    flatten(
+      flatten(root).find(
+        (element) => 'recent-updates-heading' === element.props['aria-labelledby'],
+      )!,
+    )
+  expect(history().filter((element) => 'li' === element.type)).toHaveLength(5)
+  expect(
+    history()
+      .map((element) => element.props['data-update-source'])
+      .filter(Boolean),
+  ).toEqual(['manual', 'automatic', 'automatic', 'automatic', 'automatic'])
+  expect(history().find((element) => 'a' === element.type)?.props.to).toBe('/stacks/office/app')
+  const expand = history().find((element) => 'button' === element.type)!.props.onClick as () => void
+  expand()
+  await vue.nextTick()
+  expect(history().filter((element) => 'li' === element.type)).toHaveLength(6)
+  item.updates = []
+  await vue.nextTick()
+  for (const id of [
+    'recent-updates-heading',
+    'updates-heading',
+    'busy-heading',
+    'recent-errors-heading',
+  ]) {
     expect(flatten(root).some((element) => id === element.props['aria-labelledby'])).toBe(false)
   }
 
@@ -621,18 +682,44 @@ test('overview attention', async () => {
     return section ? flatten(section).filter((element) => 'li' === element.type) : []
   }
   expect(updates()).toHaveLength(1)
-  const checkStack = flatten(updates()[0]!).find((element) => 'button' === element.type)
+  const updateAction = () => flatten(updates()[0]!).find((element) => 'button' === element.type)
   stack.busy = false
   await vue.nextTick()
-  await trigger(checkStack, 'onClick')
-  expect(workspace.checkImages).toHaveBeenLastCalledWith('office', 'app')
-  workspace.checkImages.mockClear()
+  await trigger(updateAction(), 'onClick')
+  expect(workspace.runAction).not.toHaveBeenCalled()
+  confirmation = true
+  await trigger(updateAction(), 'onClick')
+  expect(workspace.runAction).toHaveBeenCalledWith('office', 'app', 'update')
+  expect(workspace.checkImages).not.toHaveBeenCalled()
+  confirmation = false
+
+  stack.busy = true
+  stack.updateSort = { status: stack.status, finished: false }
+  delete service.image_update
+  await vue.nextTick()
+  expect(updates()).toHaveLength(1)
+  expect(updateAction()?.props.disabled).toBe(true)
+  expect(updateAction()?.props.loading).toBe(true)
+  expect(count('i-lucide-circle-arrow-up')).toBe(0)
+
+  stack.busy = false
+  stack.updateSort.finished = true
   for (const status of ['checking', 'error', 'current', 'unsupported'] as const) {
     service.image_update = { status, reason: 'registry_error' }
     await vue.nextTick()
     expect(count('i-lucide-circle-arrow-up')).toBe(0)
     expect(updates()).toHaveLength(['checking', 'error'].includes(status) ? 1 : 0)
     expect(attentionRows()).toHaveLength('error' === status ? 1 : 0)
+    if ('checking' === status) {
+      expect(updateAction()?.props.disabled).toBe(true)
+      expect(updateAction()?.props.loading).toBe(true)
+    }
+    if ('error' === status) {
+      expect(updateAction()?.props.disabled).toBe(false)
+      await trigger(updateAction(), 'onClick')
+      expect(workspace.checkImages).toHaveBeenLastCalledWith('office', 'app')
+      workspace.checkImages.mockClear()
+    }
   }
   expect(
     flatten(root).some((element) => 'updates-heading' === element.props['aria-labelledby']),
@@ -1025,6 +1112,7 @@ describe('Stack logs', () => {
 
   test('draft', async () => {
     const view = await mountLogs(false, true)
+    expect(flatten(view.root).some((element) => 'select' === element.type)).toBe(false)
     expect(view.start).not.toHaveBeenCalled()
     view.props.draft = false
     await vue.nextTick()
@@ -1143,6 +1231,22 @@ describe('Stack logs', () => {
     expect(view.reset).toHaveBeenCalledTimes(3)
   })
 
+  test('log filter availability', async () => {
+    const view = await mountLogs()
+    await trigger(view.select(), 'onUpdate:modelValue', 'app-worker-1')
+    await vue.nextTick()
+    view.props.containers = ['app-web-1']
+    await vue.nextTick()
+    expect(flatten(view.root).some((element) => 'select' === element.type)).toBe(false)
+    expect(view.started.at(-1)).toEqual({ type: 'logs', node: 'node', resource: 'app' })
+    expect(view.reset).toHaveBeenCalledTimes(1)
+
+    view.props.containers = []
+    await vue.nextTick()
+    expect(flatten(view.root).some((element) => 'select' === element.type)).toBe(false)
+    expect(view.start).toHaveBeenCalledTimes(3)
+  })
+
   test('action container', async () => {
     const view = await mountLogs()
     const select = view.select()
@@ -1173,13 +1277,16 @@ describe('Stack logs', () => {
     })
     await vue.nextTick()
     expect(select.props.disabled).toBe(true)
+    const containers = view.props.containers
     view.props.containers = []
     await vue.nextTick()
-    expect(select.props.modelValue).toBe('app-web-2')
+    expect(flatten(view.root).some((element) => 'select' === element.type)).toBe(false)
     const output = '\x1b[33mpulling\x1b[0m\r\n'
     view.event({ event: 'stack.output', node: 'node', name: 'app', output })
     expect(view.reset.mock.calls.length).toBe(resets)
     expect(view.chunks.join('')).toContain(output)
+    view.props.containers = containers
+    await vue.nextTick()
     view.event({
       event: 'stack.action',
       node: 'node',
@@ -1189,7 +1296,7 @@ describe('Stack logs', () => {
       exit_code: 0,
     })
     await vue.nextTick()
-    expect(select.props.disabled).toBe(false)
+    expect(view.select().props.disabled).toBe(false)
     expect(view.started.at(-1)).toEqual({
       type: 'logs',
       node: 'node',
@@ -2664,7 +2771,13 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
           setup:
             (_, { slots }) =>
             () =>
-              vue.h('stat', [slots.default?.(), slots.status?.(), slots.actions?.()]),
+              vue.h('stat', [
+                slots.leading?.(),
+                slots.value?.(),
+                slots.default?.(),
+                slots.status?.(),
+                slots.actions?.(),
+              ]),
         }),
       },
       '~/components/stacks/ContainerShell.vue': { default: stub('shell') },
@@ -2818,12 +2931,16 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
           ?.props.value,
       ).toBe(value)
     }
-    const containerBadges = () => {
+    const containerElements = () => {
       const card = flatten(root).find(
         (element) => 'stat' === element.type && 'app-1' === element.props['aria-label'],
       )
-      return card ? flatten(card).filter((element) => 'badge' === element.type) : []
+      return card ? flatten(card) : []
     }
+    const containerBadges = () => containerElements().filter((element) => 'badge' === element.type)
+    const containerPose = () =>
+      containerElements().find((element) => 'mascot' === element.type)?.props.pose
+    expect(containerPose()).toBe('happy')
     const badgeText = (icon: string) => {
       const badge = containerBadges().find((element) => icon === element.props.icon)
       return badge
@@ -2896,9 +3013,12 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     service.auto_update = false
     await vue.nextTick()
 
-    const created = flatten(root).find((element) => 'time' === element.type)
-    expect(created?.props.datetime).toBe(service.created_at)
-    const createdText = created?.text
+    const serviceTimes = () =>
+      containerElements()
+        .filter((element) => 'relative-time' === element.type)
+        .map((element) => element.props.timestamp)
+        .sort()
+    expect(serviceTimes()).toEqual([service.created_at])
     const renderedText = () =>
       flatten(root)
         .map((element) => element.text)
@@ -2911,7 +3031,25 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     await vue.nextTick()
     expect(renderedText()).not.toBe(before)
     expect(JSON.stringify(service)).toBe(snapshot)
-    expect(flatten(root).find((element) => 'time' === element.type)?.text).toBe(createdText)
+    expect(serviceTimes()).toEqual([service.created_at])
+    const success = {
+      stack: 'app',
+      service: 'app',
+      image: 'example',
+      result: 'success',
+      updated_at: '2026-11-02T13:00:00Z',
+    } as const
+    item.updates = [
+      { ...success, result: 'failed', updated_at: '2026-11-03T03:00:00Z' },
+      { ...success, stack: 'other', updated_at: '2026-11-03T02:00:00Z' },
+      { ...success, source: 'manual' },
+      { ...success, updated_at: '2026-11-02T12:00:00Z' },
+    ]
+    await vue.nextTick()
+    expect(serviceTimes()).toEqual([service.created_at, success.updated_at].sort())
+    expect(flatten(root).some((element) => 'manual' === element.props['data-update-source'])).toBe(
+      true,
+    )
     expect(replace).toHaveBeenCalledTimes(1)
     expect(replace).toHaveBeenCalledWith({ query: { tab: 'logs' } })
     expect(navigate).not.toHaveBeenCalled()
@@ -2924,6 +3062,8 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     }
     statsSamples.get(item.id)?.delete(previous.name)
     await vue.nextTick()
+    expect(containerPose()).toBe('idle')
+    expect(flatten(root).find((element) => 'logs' === element.type)?.props.containers).toEqual([])
     expect(cpuCard()?.props.value).toBe('0%')
     expect(containerBadges().some((element) => 'i-lucide-cpu' === element.props.icon)).toBe(false)
     expect(statsStop).toHaveBeenCalled()
@@ -2946,14 +3086,8 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
       services: previous.services.map((service) => ({ ...service, health: 'unhealthy' })),
     }
     await vue.nextTick()
-    expect(
-      flatten(root).some(
-        (element) =>
-          'badge' === element.type &&
-          'i-lucide-container' === element.props.icon &&
-          'error' === element.props.color,
-      ),
-    ).toBe(true)
+    expect(containerPose()).toBe('error')
+    expect(containerBadges().some((badge) => 'error' === badge.props.color)).toBe(true)
     item.stacks[0] = previous
     await vue.nextTick()
     expect(statsStart).toHaveBeenLastCalledWith({ type: 'stats', node: 'node', resource: 'app' })
@@ -3650,6 +3784,7 @@ const footerTooltipStub = vue.defineComponent({
 })
 
 const mountFooter = async (config: {
+  repoUrl: string
   version: string
   commitSha: string
   buildDate: string
@@ -3671,7 +3806,9 @@ const mountFooter = async (config: {
 
 test('footer metadata', async () => {
   const sha = '0123456789abcdef0123456789abcdef01234567'
+  const repoUrl = 'https://git.example.org:8443/team/fork'
   const root = await mountFooter({
+    repoUrl,
     version: 'v0.1.4',
     commitSha: sha,
     buildDate: '2026-11-16',
@@ -3681,10 +3818,11 @@ test('footer metadata', async () => {
   const links = elements
     .filter((element) => 'a' === element.type)
     .map((element) => element.props.to)
-  expect(links).toContain('https://github.com/arabcoders/dcompose')
-  expect(links).toContain(`https://github.com/arabcoders/dcompose/commit/${sha}`)
+  expect(links).toContain(repoUrl)
+  expect(links).toContain(`${repoUrl}/commit/${sha}`)
   expect(links).toContain('/changelog')
   const texts = elements.map((element) => element.text)
+  expect(texts).toContain('git.example.org:8443')
   expect(texts).toContain('v0.1.4')
   expect(texts).toContain('2026-11-16')
   expect(texts).toContain('master')
@@ -3694,6 +3832,7 @@ test('footer metadata', async () => {
 
 test('footer unknown commit', async () => {
   const root = await mountFooter({
+    repoUrl: 'https://github.com/arabcoders/dcompose',
     version: 'dev',
     commitSha: 'unknown',
     buildDate: 'unknown',

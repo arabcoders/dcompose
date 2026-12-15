@@ -212,6 +212,43 @@ func TestImageLocalChange(t *testing.T) {
 	}
 }
 
+func TestImageCheckWaitsForStack(t *testing.T) {
+	service := imageService("web")
+	s := imageServer(t, imageNode(t, service), true)
+	assumeRegistriesApplied(s)
+	key := imageStackKey{"home", "demo"}
+	state := newImageStack()
+	state.services = []engine.Service{service}
+	s.images.stacks[key] = state
+	services, err := json.Marshal(state.services)
+	if nil != err {
+		t.Fatal(err)
+	}
+	payload := map[string]json.RawMessage{"services": services}
+	action := map[string]json.RawMessage{"name": json.RawMessage(`"demo"`), "phase": json.RawMessage(`"start"`)}
+
+	s.stackActionLocked(key.node, action)
+	s.decorateImagesLocked(key, payload)
+	var decorated []engine.Service
+	if err := json.Unmarshal(payload["services"], &decorated); nil != err {
+		t.Fatal(err)
+	}
+	if nil != decorated[0].ImageUpdate || s.imageWorkLocked(key, state) {
+		t.Fatal("busy stack reported or scheduled a check")
+	}
+
+	action["phase"] = json.RawMessage(`"exit"`)
+	s.stackActionLocked(key.node, action)
+	s.decorateImagesLocked(key, payload)
+	if err := json.Unmarshal(payload["services"], &decorated); nil != err {
+		t.Fatal(err)
+	}
+	if nil == decorated[0].ImageUpdate || "checking" != decorated[0].ImageUpdate.Status ||
+		!s.imageWorkLocked(key, state) {
+		t.Fatal("idle stack did not report and schedule its pending check")
+	}
+}
+
 func TestImageInspectFailure(t *testing.T) {
 	s := imageServer(t, imageNode(t), false)
 	key := imageStackKey{"home", "demo"}

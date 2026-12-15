@@ -1,10 +1,10 @@
 # Manual installation
 
-For guided setup, use the [installer](../installation.md).
+For a new installation, use the [installer](../installation.md) or follow the steps below.
 
-For native installation, download `dcompose` for the server and `dagent` for each managed host from
-[Releases](https://github.com/arabcoders/dcompose/releases), or [build them](../CONTRIBUTING.md#build-from-source).
-These steps are for a new installation. Run them from the extracted archive. Skip `useradd` if the account already exists.
+Download `dcompose` for the server and `dagent` for each host from
+[Releases](https://github.com/arabcoders/dcompose/releases), or [build from source](../CONTRIBUTING.md#build-from-source).
+Run commands from the extracted archive. Skip `useradd` for existing accounts.
 
 ## Server setup
 
@@ -58,19 +58,13 @@ sudo install -o dcompose -g dcompose -m 0600 /path/to/oidc-client-secret /etc/dc
 
 Set `auth.oidc.client_secret` to `file:secrets/oidc-client-secret`. Relative paths start beside the TOML file.
 
-Add registry logins in **Settings > Registries**, or import Docker's `config.json` there. DCompose sends them to the
-nodes; no per-node `docker login` or host configuration mount is needed.
-
-Restart the service after changing configuration or secret files. Run commands such as
-[password resets](../FAQ.md#how-do-i-reset-my-password) as the service account, not root.
-See the [server](../dcompose.example.toml) and [node](../dagent.example.toml) examples for other settings.
+Restart the service after editing configuration or secrets. Run [password resets](../FAQ.md#how-do-i-reset-my-password)
+as the service account, not root. See the [server](../dcompose.example.toml) and [node](../dagent.example.toml) examples.
 
 ## Podman nodes
 
-Install Podman, the Docker CLI and Docker Compose 2.35 or later. You'll use `docker compose`, not `podman-compose`.
-You don't need a Docker daemon. Only Unix sockets are supported.
-
-Start the socket on the host before setting up the node.
+Install Podman, the Docker CLI and Docker Compose 2.35 or later. Use `docker compose`, not `podman-compose`.
+No Docker daemon is required. DCompose supports only Unix sockets for Podman.
 
 For rootless Podman, run these as the user who owns the containers:
 
@@ -92,8 +86,7 @@ export PODMAN_SOCKET=/run/podman/podman.sock
 
 ### Containerized setup
 
-Download [compose.yaml](../compose.yaml). In `dagent`, keep the label below, add the environment and security settings,
-and replace the Docker socket mount with the Podman socket mount:
+Download [compose.yaml](../compose.yaml). In `dagent`, keep the label, add these settings and replace the Docker socket mount:
 
 ```yaml
 labels:
@@ -202,5 +195,5 @@ sudo journalctl -u dagent
 
 ### Private registries
 
-Use **Settings > Registries** for Docker and Podman nodes alike. Image checks don't read Podman's `registries.conf`
-or `certs.d`; use a full registry address in your image names.
+Set up [registry logins](../README.md#private-registries) once for all nodes. Use full registry addresses in image names.
+Image checks ignore Podman's `registries.conf` and `certs.d`.

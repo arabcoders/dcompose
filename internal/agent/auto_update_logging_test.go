@@ -241,6 +241,11 @@ func TestAutoDetachedLogs(t *testing.T) {
 			if launchFailed && !strings.Contains(records[1].Message, "private launch output") {
 				t.Fatal("automatic helper failure omitted the launch cause")
 			}
+			updates := getUpdates(t, a)
+			if 1 != len(updates) || nil == result.Update || *result.Update != updates[0] ||
+				launchFailed != ("failed" == updates[0].Result) || strings.Contains(updates[0].Error, "private launch output") {
+				t.Fatalf("detached update: %+v", updates)
+			}
 		})
 	}
 }

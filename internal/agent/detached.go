@@ -30,6 +30,12 @@ type detachedRequest struct {
 	CreatedAt  time.Time    `json:"created_at"`
 }
 
+type detachedResult struct {
+	operationSnapshot
+	Update  *updateRecord  `json:"update,omitempty"`
+	Updates []updateRecord `json:"updates,omitempty"`
+}
+
 func (a *agent) detachedOperation(name, action string) (bool, error) {
 	if "pull" == action || nil == a.detachedExecutor {
 		return false, nil
@@ -118,6 +124,8 @@ func (a *agent) initDetached(cacheDir string) {
 		}
 		result, err := readDetachedResult(filepath.Join(a.operationsDir, op.ID, "result.json"), op)
 		if nil == err {
+			op.updates = result.Updates
+			a.recordUpdates(op.updates)
 			_, _ = op.Write([]byte(result.Output))
 			op.Status, op.ExitCode = result.Status, result.ExitCode
 		} else if !os.IsNotExist(err) {
@@ -242,8 +250,8 @@ func (a *agent) runDetached(op *operation, base engine.Stack) {
 	a.observeDetached(op)
 }
 
-func readDetachedResult(path string, op *operation) (operationSnapshot, error) {
-	var result operationSnapshot
+func readDetachedResult(path string, op *operation) (detachedResult, error) {
+	var result detachedResult
 	data, err := os.ReadFile(path)
 	if nil != err {
 		return result, err
@@ -257,6 +265,10 @@ func readDetachedResult(path string, op *operation) (operationSnapshot, error) {
 		(0 == *result.ExitCode) != ("succeeded" == result.Status) {
 		return result, fmt.Errorf("invalid detached operation result")
 	}
+	if nil != result.Update {
+		result.Updates = []updateRecord{*result.Update}
+	}
+	defaultUpdateSource(result.Updates)
 	return result, nil
 }
 
@@ -276,6 +288,7 @@ func (a *agent) observeDetached(op *operation) {
 		if !terminal {
 			result, err := readDetachedResult(filepath.Join(directory, "result.json"), op)
 			if nil == err {
+				op.updates = result.Updates
 				op.mu.Lock()
 				// The result is authoritative, including a final incomplete UTF-8 rune.
 				op.pendingUTF8 = ""
@@ -457,6 +470,11 @@ func (a *agent) collectRelay(op *operation) {
 }
 
 func (a *agent) failDetached(op *operation, code int, err error) {
+	update := newUpdate(op.automatic, op.Action, op.Stack, op.service)
+	if nil != update {
+		update.Error = "Update helper"
+		op.updates = update.complete(code)
+	}
 	_, _ = fmt.Fprintf(op, "\nError: %v\n", err)
 	if writeErr := writeDetachedResult(filepath.Join(a.operationsDir, op.ID, "result.json"), op, code); nil != writeErr {
 		slog.Error(
@@ -481,7 +499,12 @@ func writeDetachedResult(path string, op *operation, code int) error {
 	op.mu.Lock()
 	op.appendOutput(strings.ToValidUTF8(op.pendingUTF8, "\uFFFD"))
 	op.pendingUTF8 = ""
-	result := op.operationSnapshot
+	result := detachedResult{operationSnapshot: op.operationSnapshot}
+	if 1 == len(op.updates) {
+		result.Update = &op.updates[0]
+	} else {
+		result.Updates = op.updates
+	}
 	op.mu.Unlock()
 	result.ExitCode = &code
 	result.Status = "succeeded"

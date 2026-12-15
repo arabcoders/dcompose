@@ -1,18 +1,17 @@
 # Contributing
 
-DCompose is my own little pet project that was inspired by the [Dockge](https://github.com/louislam/dockge). I have 
+DCompose is my own little pet project that was inspired by [Dockge](https://github.com/louislam/dockge). I have 
 specific requirements and preferences for how this project is developed and maintained. Discuss your change and get 
 explicit approval before starting work or opening a pull request. Unsolicited pull requests will be closed without 
 review.
 
 ## Before you start
 
-Report vulnerabilities privately through [SECURITY.md](SECURITY.md). For bugs, proposed changes or general questions,
-open a GitHub issue. Explain what you want to change, why, your proposed approach and which existing behavior or use
-cases it affects.
+Report [security issues privately](SECURITY.md). For bugs, questions or proposals, open a GitHub issue.
+Describe the problem, your proposed fix and who it affects.
 
-Bug fixes, functional improvements and measurable performance work take priority. An interface change needs more than
-personal preference. I will decline a proposal or ask for a different scope or approach.
+I prioritize bug fixes, functional improvements and measurable performance gains.
+For interface changes, explain what task the current design makes difficult.
 
 ## AI-assisted work
 
@@ -30,19 +29,19 @@ git pull origin dev
 git switch -c feature/descriptive-name
 ```
 
-Install [mise](https://mise.jdx.dev/getting-started.html), then run `mise install` to install the development tools from
-`mise.toml`. The pre-commit checks use `mise exec` so local checks and CI use the same tool versions.
-Run commands from the repository root. Install frontend dependencies with:
+Install [mise](https://mise.jdx.dev/getting-started.html). From the repository root, install the tools,
+frontend dependencies and pre-commit hook:
 
 ```sh
+mise install
 bun --cwd=$PWD/frontend/ install --frozen-lockfile
-```
-
-Install the local pre-commit hook once per clone:
-
-```sh
 .githooks/install
 ```
+
+The installer keeps existing hooks unless you pass `--force`. Put executable checks in `.git/hooks/pre-commit.d/`.
+Use its `backend/` or `frontend/` subdirectories to run checks only for those changes.
+
+## Check changes
 
 ```sh
 .githooks/pre-commit             # staged files
@@ -50,13 +49,7 @@ Install the local pre-commit hook once per clone:
 .githooks/pre-commit --all       # all tracked files
 ```
 
-The installer preserves an existing pre-commit hook unless you pass `--force`. Put executable local checks in
-`.git/hooks/pre-commit.d/` to run them for all changes. Create `backend/` or `frontend/` subdirectories there for
-Go-only or frontend-only checks.
-
-## Check changes
-
-Check the code you changed. For the frontend:
+Frontend:
 
 ```sh
 bun --cwd=$PWD/frontend/ lint
@@ -65,33 +58,31 @@ bun --cwd=$PWD/frontend/ test
 bun --cwd=$PWD/frontend/ format:check
 ```
 
-For Go changes:
+Go:
 
 ```sh
 mise exec -- golangci-lint fmt ./cmd/... ./internal/...
-mise exec -- go test -race ./cmd/... ./internal/...
 mise exec -- golangci-lint run ./cmd/... ./internal/...
+mise exec -- go test -race ./cmd/... ./internal/...
 ```
 
 Go formatting uses gofmt and golines with a 140-column target. Pre-commit and CI check formatting without rewriting files.
 
 ## Local hot reload
 
-Install the tools from `mise.toml` and start the backend watcher:
+Start the server without the embedded frontend:
 
 ```sh
-mise install
 mise run dev:server
 ```
 
-The watcher builds the backend without an embedded frontend. See [dcompose.example.toml](dcompose.example.toml) for
-configuration lookup. Keep your configuration and secrets between restarts. To choose a different file:
+For a custom [configuration file](dcompose.example.toml), run:
 
 ```sh
 mise run dev:server --config /path/to/dcompose.toml
 ```
 
-The tasks inherit your shell environment, including `DCOMPOSE_CONFIG_DIR`, they don't load `.env` or token files.
+The tasks inherit shell variables such as `DCOMPOSE_CONFIG_DIR`. They do not load `.env` or token files.
 Run Nuxt in another terminal:
 
 ```sh
@@ -105,7 +96,7 @@ Restart the backend after editing runtime configuration. A failed Go build leave
 
 ### Optional node
 
-Run the node watcher in another terminal if you need it:
+In another terminal, run:
 
 ```sh
 mise run dev:agent --config /path/to/agent.toml
@@ -129,9 +120,9 @@ The deployed server includes the web interface and doesn't need Go or Bun.
 
 ## Pull requests
 
-Every pull request must target `dev`, never `master`. Reference the approved issue, explain what changed
-and why, and include any breaking changes or setup steps. Run the checks that apply to your changes and update the
-documentation where needed. Pull requests targeting `master` will be closed without review.
+Target `dev`. I close pull requests to `master` without review.
+Link the approved issue, explain the change and list any breaking changes or setup steps.
+Run the relevant checks and update the documentation.
 
 ## API versions
 
@@ -143,8 +134,8 @@ Nodes reject a mismatched `X-Dcompose-API-Version` header except on `/health`.
 
 ## Build the container image
 
-The image includes both binaries, Docker Compose and the Podman remote client. It runs `dcompose` by default, override
-the command with `dagent` for a node. To build it:
+The image includes both binaries, Docker Compose and the Podman remote client.
+It runs `dcompose` by default. For a node, set the command to `dagent`.
 
 ```sh
 docker build -t ghcr.io/arabcoders/dcompose .

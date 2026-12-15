@@ -7,6 +7,7 @@ import type { Component } from 'vue'
 import type { Pinia } from 'pinia'
 import type { ContainerStats, NodeInfo, WorkspaceNode } from '../app/types'
 import { addToast } from './mocks/nuxt'
+import * as time from '../app/utils/time'
 
 registerTS(() => ts)
 
@@ -98,6 +99,9 @@ const loadComponent = async (file: string, dependencies: Record<string, unknown>
   })
   const imports: Record<string, unknown> = {
     vue,
+    '~/utils/time': time,
+    '~/components/KadoPose.vue': { default: stub('mascot') },
+    '~/components/RelativeTime.vue': { default: stub('relative-time') },
     ...dependencies,
   }
   const exports = {} as { default: Component }
@@ -344,7 +348,9 @@ describe('Node resource cache', () => {
     calls[0]!.reply.resolve(Response.json(info))
     await flush()
     expect(text(first)).toContain('app')
-    expect(flatten(first).some((element) => 'time' === element.type)).toBe(true)
+    expect(
+      flatten(first).find((element) => 'relative-time' === element.type)?.props.timestamp,
+    ).toBe(info.checked_at)
     apps.pop()?.unmount()
 
     const detail = await mountNodePage('node')

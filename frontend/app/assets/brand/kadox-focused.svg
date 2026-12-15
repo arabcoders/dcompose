@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+<path d="M100 195 153 197 155 242 141 276 83 276 79 261Z" fill="#837995" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M173 197 223 193 242 261 235 276 181 276 165 239Z" fill="#837995" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M99 211 140 218 132 253 89 249Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M181 219 219 211 231 249 190 255Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M79 256 132 258 141 276 71 276 68 268Z" fill="var(--kado-primary, #5145B5)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M189 258 240 256 252 268 249 276 179 276Z" fill="var(--kado-primary, #5145B5)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M99 135 221 135 235 178 207 221 117 221 85 177Z" fill="#201D32" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M111 152 143 139 181 139 215 152 211 188 180 211 143 211 110 187Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M143 153 181 153 197 170 189 190 163 204 137 190 128 170Z" fill="var(--kado-secondary, #F59E0B)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(145 162) scale(0.72)">
+<path d="M0 12 24 0 48 12 24 25Z" fill="var(--kado-light, #FFF1B8)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M0 20 24 33 48 20 48 26 24 39 0 26Z" fill="var(--kado-light, #FFF1B8)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M0 34 24 47 48 34 48 40 24 53 0 40Z" fill="var(--kado-light, #FFF1B8)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M46 138 76 124 110 136 115 167 87 181 48 167Z" fill="var(--kado-primary, #5145B5)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M46 138 76 124 110 136 82 149Z" fill="var(--kado-highlight, #7864DA)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(66 140) scale(0.48)">
+<path d="M0 12 24 0 48 12 24 25Z" fill="#F7EDF1" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M0 20 24 33 48 20 48 26 24 39 0 26Z" fill="#F7EDF1" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M0 34 24 47 48 34 48 40 24 53 0 40Z" fill="#F7EDF1" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M45 168 81 181 79 209 53 221 34 203Z" fill="#837995" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M38 191 65 190 84 206 76 232 42 231 29 213Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M215 139 247 125 276 142 273 169 245 181 212 166Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M247 178 274 168 286 198 270 220 242 209Z" fill="#837995" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M248 193 278 190 292 208 281 232 250 231 238 212Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="45" y="194" width="12" height="25" rx="2" fill="var(--kado-secondary, #F59E0B)" stroke="none" stroke-width="3"/>
+<rect x="267" y="194" width="12" height="25" rx="2" fill="var(--kado-secondary, #F59E0B)" stroke="none" stroke-width="3"/>
+<rect x="195" y="228" width="10" height="20" rx="2" fill="var(--kado-success, #34D399)" stroke="none" stroke-width="3"/>
+<path d="M88 65 104 29 117 25 129 34 114 69Z" fill="var(--kado-secondary, #F59E0B)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M205 65 198 32 211 25 225 34 237 72Z" fill="var(--kado-secondary, #F59E0B)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M79 80 99 54 139 43 191 43 224 58 243 85 240 129 219 151 111 151 82 129Z" fill="#D8CEDC" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M99 54 139 43 191 43 224 58 207 66 151 56 112 70Z" fill="#F7EDF1" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M100 83 119 66 160 60 200 65 222 81 225 119 210 137 116 137 100 121Z" fill="#201D32" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M82 84 96 77 106 86 106 114 94 125 80 116Z" fill="#837995" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="85" y="88" width="10" height="24" rx="3" fill="var(--kado-success, #34D399)" stroke="none" stroke-width="3"/>
+<path d="M225 82 242 86 248 113 235 126 225 119Z" fill="#837995" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M126 92 149 101 145 110 130 104Z" fill="var(--kado-secondary, #F59E0B)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M177 101 200 92 196 104 181 110Z" fill="var(--kado-secondary, #F59E0B)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M92 128 Q150 142 227 127 L238 140 222 154 114 157 85 142Z" fill="var(--kado-primary, #5145B5)" stroke="#201D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M96 132 Q160 154 230 136 L221 147 Q158 164 107 145Z" fill="var(--kado-highlight, #7864DA)" stroke="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

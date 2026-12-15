@@ -26,6 +26,17 @@ let active = false
 let awaitingExit = false
 let releaseStackEvents = () => {}
 
+const canFilter = computed(() => !props.draft && 1 < props.containers.length)
+const logContainer = computed({
+  get: () =>
+    canFilter.value && props.containers.includes(selectedContainer.value)
+      ? selectedContainer.value
+      : ALL_CONTAINERS,
+  set: (value: string) => {
+    selectedContainer.value = value
+    output.value?.reset()
+  },
+})
 const containerItems = computed(() => [
   { label: 'All containers', value: ALL_CONTAINERS },
   ...props.containers.map((name) => ({ label: name, value: name })),
@@ -104,7 +115,7 @@ const startLogs = () => {
   }
   active = true
   error.value = ''
-  const container = selectedContainer.value
+  const container = logContainer.value
   stream.start({
     type: 'logs',
     node: props.node,
@@ -127,9 +138,10 @@ watch(
     }
   },
 )
-watch(selectedContainer, () => {
-  stopLogs()
-  output.value?.reset()
+watch(logContainer, () => {
+  if (active) {
+    stopLogs()
+  }
   error.value = ''
   startLogs()
 })
@@ -205,13 +217,13 @@ onBeforeUnmount(() => {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-semibold text-highlighted">Logs</h2>
         <USelect
-          v-model="selectedContainer"
+          v-if="canFilter"
+          v-model="logContainer"
           :items="containerItems"
           icon="i-lucide-container"
           size="sm"
           class="w-full sm:w-64"
           aria-label="Filter logs by container"
-          :placeholder="selectedContainer"
           :disabled="actionRunning"
         />
       </div>

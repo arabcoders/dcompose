@@ -1,16 +1,15 @@
 <template>
   <main class="app-shell-surface flex min-h-screen items-center justify-center px-4 py-8 sm:px-6">
     <div class="w-full max-w-md space-y-6">
-      <header class="space-y-3 text-center">
-        <div
-          class="mx-auto inline-flex size-14 items-center justify-center rounded-md border border-default bg-elevated/80 shadow-sm"
-        >
-          <img src="/favicon.png" alt="DCompose" class="size-10 object-contain" />
-        </div>
-        <h1 class="text-2xl font-semibold text-highlighted">DCompose</h1>
-        <p class="text-sm text-muted">Manage your Compose stacks</p>
+      <header class="text-center">
+        <KadoPose
+          :pose="error || statusError ? 'error' : 'happy'"
+          class="mx-auto size-28 sm:size-36"
+        />
+        <h1 class="text-3xl font-bold tracking-tight text-highlighted">DCompose</h1>
       </header>
 
+      <NewVersion />
       <UAlert
         v-if="error || statusError"
         color="error"
@@ -25,24 +24,7 @@
             <h2 class="text-base font-semibold text-highlighted">
               {{ setupRequired ? 'Create an account' : 'Sign in' }}
             </h2>
-            <UTooltip :text="`Theme: ${colorMode.preference}`">
-              <UButton
-                type="button"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                square
-                :icon="
-                  'light' === colorMode.preference
-                    ? 'i-lucide-sun'
-                    : 'dark' === colorMode.preference
-                      ? 'i-lucide-moon'
-                      : 'i-lucide-monitor'
-                "
-                :aria-label="`Theme: ${colorMode.preference}`"
-                @click="cycleTheme"
-              />
-            </UTooltip>
+            <AppearanceMenu />
           </div>
         </template>
 
@@ -177,7 +159,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import { useHead, useRouter } from '#app'
-import { definePageMeta, useColorMode } from '#imports'
+import { definePageMeta } from '#imports'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
@@ -185,7 +167,9 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UCard from '@nuxt/ui/components/Card.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
-import UTooltip from '@nuxt/ui/components/Tooltip.vue'
+import AppearanceMenu from '~/components/AppearanceMenu.vue'
+import KadoPose from '~/components/KadoPose.vue'
+import NewVersion from '~/components/NewVersion.vue'
 import { useAuthStore } from '~/store/auth'
 import { resolveApiUrl } from '~/utils/index'
 
@@ -200,13 +184,6 @@ const authStore = useAuthStore()
 const { authenticateUser } = authStore
 const { authenticated, loading, setupRequired, oidcAvailable, statusError } = storeToRefs(authStore)
 const router = useRouter()
-const colorMode = useColorMode()
-
-const cycleTheme = () => {
-  const preferences = ['system', 'light', 'dark']
-  const current = preferences.indexOf(colorMode.preference)
-  colorMode.preference = preferences[(current + 1) % preferences.length] ?? 'system'
-}
 
 useHead({ title: computed(() => (setupRequired.value ? 'Create account' : 'Sign in')) })
 

@@ -6,6 +6,7 @@ import type { Component } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import type { LogEntry, LogFilters, LogLevel } from '../app/types'
 import * as logs from '../app/utils/logs'
+import * as time from '../app/utils/time'
 
 registerTS(() => ts)
 
@@ -119,7 +120,12 @@ const loadComponent = async (path: string, dependencies: Record<string, unknown>
       esModuleInterop: false,
     },
   })
-  const imports: Record<string, unknown> = { vue, ...dependencies }
+  const imports: Record<string, unknown> = {
+    vue,
+    '~/components/KadoEmpty.vue': { default: stub('empty') },
+    '~/components/RelativeTime.vue': { default: stub('relative-time') },
+    ...dependencies,
+  }
   const exports = {} as { default: Component }
   const run = new Function('require', 'exports', outputText) as (
     require: (name: string) => unknown,
@@ -197,6 +203,7 @@ const mountLogs = async (
       request,
     },
     '~/utils/logs': logs,
+    '~/utils/time': time,
     '~/composables/useDialog': { useDialog: () => ({ confirmDialog }) },
     '~/composables/useLogs': { useLogs: () => state },
     '~/composables/useWorkspace': {

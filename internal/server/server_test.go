@@ -270,14 +270,51 @@ func TestForward(t *testing.T) {
 
 func TestFiltering(t *testing.T) {
 	up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"name":"demo","status":"running","services":[],"compose":"secret","env":"secret"}`)
+		_, _ = io.WriteString(w, `{"name":"demo","status":"running","services":[],"busy":true,"compose":"services: {}","env":"KEY=secret"}`)
 	}))
 	defer up.Close()
 	s := testServer(t, up)
-	for _, path := range []string{"/stacks/demo/status"} {
-		w := perform(t, s, "GET", "/api/nodes/home"+path, "")
-		if 200 != w.Code || strings.Contains(w.Body.String(), "secret") {
-			t.Fatal(w.Code, w.Body.String())
+	for _, path := range []string{"/stacks/demo", "/stacks/demo/status"} {
+		w := perform(t, s, http.MethodGet, "/api/nodes/home"+path, "")
+		var fields map[string]json.RawMessage
+		if http.StatusOK != w.Code || nil != json.Unmarshal(w.Body.Bytes(), &fields) ||
+			`"demo"` != string(fields["name"]) || `"running"` != string(fields["status"]) ||
+			"[]" != string(fields["services"]) || "true" != string(fields["busy"]) {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+		if "/stacks/demo" == path {
+			if `"services: {}"` != string(fields["compose"]) || `"KEY=secret"` != string(fields["env"]) {
+				t.Fatal("missing stack configuration", w.Body.String())
+			}
+		} else if 4 != len(fields) {
+			t.Fatal("unexpected fields in stack status", w.Body.String())
+		}
+	}
+}
+
+func TestNodeUpdates(t *testing.T) {
+	const history = `{"updates":[{"stack":"demo","service":"api","source":"manual","result":"success","updated_at":"2026-01-02T03:04:05Z"}]}`
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{200, history, history},
+		{404, `{"error":"unknown route"}`, `{"updates":[]}`},
+		{404, "not found", `{"updates":[]}`},
+	} {
+		up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if http.MethodGet != r.Method || "/updates" != r.URL.Path {
+				t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			}
+			w.WriteHeader(tc.status)
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		s := testServer(t, up)
+		w := perform(t, s, http.MethodGet, "/api/nodes/home/updates", "")
+		up.Close()
+		if http.StatusOK != w.Code || tc.want != strings.TrimSpace(w.Body.String()) {
+			t.Fatalf("agent status %d: %d %s", tc.status, w.Code, w.Body)
 		}
 	}
 }
@@ -419,7 +456,7 @@ func TestRedirect(t *testing.T) {
 
 func TestStatic(t *testing.T) {
 	s := testServer(t, nil)
-	for _, path := range []string{"/", "/stacks", "/stacks/home/demo"} {
+	for _, path := range []string{"/", "/stacks", "/stacks/home/demo", "/api-docs"} {
 		w := perform(t, s, "GET", path, "")
 		if 200 != w.Code || "<html>SPA</html>" != w.Body.String() {
 			t.Fatal(path, w.Code, w.Body.String())
@@ -572,6 +609,8 @@ func TestResponses(t *testing.T) {
 	}{
 		{"invalid", "/health", "not-json", 200, 502},
 		{"trailing", "/health", `{} {}`, 200, 502},
+		{"missing-stack", "/stacks/demo", `{"error":"missing"}`, 404, 404},
+		{"invalid-history", "/updates", "not-json", 200, 502},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

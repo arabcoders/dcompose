@@ -10,7 +10,6 @@
 !/frontend/exported/.gitkeep
 external/
 __pycache__/
-AGENTS.md
 /dist/
 /frontend/.output/
 /frontend/dist

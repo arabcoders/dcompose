@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -10,14 +9,14 @@ import (
 	"github.com/arabcoders/dcompose/internal/protocol"
 )
 
-func (a *agent) backup(ctx context.Context, w http.ResponseWriter) error {
+func (a *agent) backup(w http.ResponseWriter, r *http.Request) error {
 	entries, err := os.ReadDir(a.config.Global.StacksDir)
 	if nil != err {
 		return err
 	}
 	backup := protocol.NodeBackup{Files: []protocol.BackupFile{}}
 	for _, entry := range entries {
-		if err := ctx.Err(); nil != err {
+		if err := r.Context().Err(); nil != err {
 			return err
 		}
 		if !entry.IsDir() || !stackName.MatchString(entry.Name()) {
@@ -34,6 +33,9 @@ func (a *agent) backup(ctx context.Context, w http.ResponseWriter) error {
 				return err
 			}
 			if nil != file {
+				if start == len(backup.Files) && unmanagedCompose(file.Data) {
+					break
+				}
 				backup.Files = append(backup.Files, *file)
 			}
 		}

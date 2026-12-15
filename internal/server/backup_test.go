@@ -152,6 +152,21 @@ func TestBackupExport(t *testing.T) {
 	}
 }
 
+func TestBackupResponse(t *testing.T) {
+	const data = `{"files":[],"extra":true}`
+	for _, suffix := range []string{"\n", "{}", "!"} {
+		up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, data+suffix)
+		}))
+		s := testServer(t, up)
+		_, err := collectNodeBackup(t.Context(), s.config.Nodes["home"], s.nodes["home"])
+		up.Close()
+		if ("\n" == suffix) != (nil == err) {
+			t.Errorf("backup response with suffix %q: %v", suffix, err)
+		}
+	}
+}
+
 func TestBackupFailure(t *testing.T) {
 	var output bytes.Buffer
 	original := slog.Default()

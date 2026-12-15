@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { formatAgentUptime, formatMemoryBytes } from '../app/utils/node'
+import { formatAgentUptime, formatAgentVersion, formatMemoryBytes } from '../app/utils/node'
 
 describe('Node details', () => {
+  test('agent version', () => {
+    const health = { status: 'ok', api_version: 1, version: 'dev' }
+    const build = { ...health, commit_sha: '123456789abcdef0123456789abcdef012345678' }
+    expect(formatAgentVersion(build)).toBe('dev 1234567')
+    expect(formatAgentVersion({ ...build, version: 'master' })).toBe('master 1234567')
+    expect(formatAgentVersion({ ...build, version: 'v1.2.3', branch: 'master' })).toBe('v1.2.3')
+    expect(formatAgentVersion(health)).toBe('dev')
+    expect(formatAgentVersion({ ...health, commit_sha: 'unknown' })).toBe('dev')
+  })
+
   test('memory capacity', () => {
     expect(formatMemoryBytes(0)).toBe('0 B')
     expect(formatMemoryBytes(1024)).toBe('1 KiB')

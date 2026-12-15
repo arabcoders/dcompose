@@ -42,6 +42,10 @@
       linear-gradient(180deg, rgb(9 12 18 / 0.98), rgb(17 24 39 / 0.98));
   }
 
+  :root[data-dcompose-theme] .app-shell-surface {
+    background: var(--ui-bg);
+  }
+
   .app-card {
     @apply min-w-0 rounded-lg border bg-elevated/20 backdrop-blur-xl;
     border-color: var(--app-surface-border-soft);
@@ -109,9 +113,80 @@
   --ui-header-height: 4.25rem;
   --app-border-strong: var(--ui-border-accented);
   --app-surface-border-soft: var(--ui-border-accented);
+  --kado-primary: var(--theme-mascot-primary, var(--ui-primary));
+  --kado-secondary: var(--theme-mascot-secondary, var(--ui-secondary));
+  --kado-highlight: color-mix(in srgb, var(--kado-primary) 72%, white);
+  --kado-light: color-mix(in srgb, var(--kado-secondary) 24%, white);
+  --kado-success: var(--ui-success);
+  --kado-error: var(--ui-error);
 }
 
 .dark {
   --app-border-strong: var(--ui-border);
   --app-surface-border-soft: color-mix(in oklab, var(--ui-border) 70%, transparent);
+}
+
+:root[data-dcompose-theme] {
+  --ui-bg: var(--theme-background);
+  --ui-bg-muted: var(--theme-muted);
+  --ui-bg-elevated: var(--theme-panel);
+  --ui-bg-accented: var(--theme-selected);
+  --ui-bg-inverted: var(--theme-foreground);
+  --ui-text: var(--theme-foreground);
+  --ui-text-highlighted: var(--theme-foreground);
+  --ui-text-toned: var(--theme-text-muted);
+  --ui-text-muted: var(--theme-text-muted);
+  --ui-text-dimmed: var(--theme-text-dimmed);
+  --ui-text-inverted: var(--theme-background);
+  --ui-border: var(--theme-border);
+  --ui-border-muted: var(--theme-border-subtle);
+  --ui-border-accented: var(--theme-border-strong);
+  --ui-border-inverted: var(--theme-foreground);
+  --ui-primary: var(--theme-action);
+  --ui-secondary: var(--theme-secondary);
+  --ui-info: var(--theme-info);
+  --ui-warning: var(--theme-warning);
+  --ui-success: var(--theme-success);
+  --ui-error: var(--theme-error);
+}
+
+.theme-swatch {
+  --swatch-text: var(--theme-foreground, var(--color-stone-700));
+  --swatch-accent: var(--theme-action, var(--color-indigo-500));
+  background: var(--theme-background, white);
+  border-color: var(--theme-border, var(--color-stone-300));
+}
+
+.dark .theme-swatch {
+  --swatch-text: var(--theme-foreground, var(--color-stone-200));
+  --swatch-accent: var(--theme-action, var(--color-indigo-400));
+  background: var(--theme-background, var(--color-stone-900));
+  border-color: var(--theme-border, var(--color-stone-700));
+}
+
+.theme-swatch:not([data-dcompose-theme]) {
+  --theme-background: initial;
+  --theme-foreground: initial;
+  --theme-action: initial;
+  --theme-border: initial;
+}
+
+:root[data-dcompose-theme] .hljs-attr,
+:root[data-dcompose-theme] .hljs-section {
+  color: var(--ui-primary);
+}
+
+:root[data-dcompose-theme] .hljs-string,
+:root[data-dcompose-theme] .hljs-bullet {
+  color: var(--ui-success);
+}
+
+:root[data-dcompose-theme] .hljs-literal,
+:root[data-dcompose-theme] .hljs-number,
+:root[data-dcompose-theme] .hljs-meta {
+  color: var(--ui-secondary);
+}
+
+:root[data-dcompose-theme] .hljs-comment {
+  color: var(--ui-text-muted);
 }

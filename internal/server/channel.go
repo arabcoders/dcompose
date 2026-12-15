@@ -190,8 +190,10 @@ func dialChannel(channel *nodeChannel) (*websocket.Conn, error) {
 func (s *Server) runChannel(channel *nodeChannel) {
 	delay := time.Second
 	var warnings channelWarnings
+	hadSnapshot := false
 	for nil == channel.ctx.Err() {
 		conn, err := dialChannel(channel)
+		var pingErr error
 		if nil == err {
 			s.hubMu.Lock()
 			if nil != channel.ctx.Err() {
@@ -211,7 +213,7 @@ func (s *Server) runChannel(channel *nodeChannel) {
 				"node",
 				nodeLogLabel(channel.node),
 			)
-			stopPing := socketHeartbeat(channel.ctx, conn, nodeLogLabel(channel.node))
+			stopPing := socketHeartbeat(channel.ctx, conn)
 			for nil == err {
 				var message protocol.ChannelMessage
 				if err = wsjson.Read(channel.ctx, conn, &message); nil != err {
@@ -228,6 +230,7 @@ func (s *Server) runChannel(channel *nodeChannel) {
 						err = fmt.Errorf("%w %q: %w", errRuntimeEvent, message.Event, err)
 					}
 					if nil == err && "node.snapshot" == message.Event {
+						hadSnapshot = true
 						delay = time.Second
 						warnings = channelWarnings{}
 					}
@@ -242,7 +245,7 @@ func (s *Server) runChannel(channel *nodeChannel) {
 					break
 				}
 			}
-			stopPing()
+			pingErr = stopPing()
 			_ = conn.CloseNow()
 		}
 		s.hubMu.Lock()
@@ -266,22 +269,30 @@ func (s *Server) runChannel(channel *nodeChannel) {
 		if nil != channel.ctx.Err() {
 			return
 		}
-		if !(nil != conn && s.selfUpdateDisconnect(channel.id, err)) && warnings.allow(time.Now()) {
-			node, detail := nodeLogLabel(channel.node), safeTransportError(err)
-			slog.Warn(
-				fmt.Sprintf(
-					"Connection to %s failed: %s. Retrying in %s.",
+		if !(nil != conn && s.selfUpdateDisconnect(channel.id, err)) {
+			interrupted := channelInterrupted(err)
+			if level, log := warnings.level(time.Now(), hadSnapshot && interrupted); log {
+				node, detail := nodeLogLabel(channel.node), safeTransportError(err)
+				if nil != pingErr && interrupted {
+					detail = "heartbeat: " + safeTransportError(pingErr)
+				}
+				slog.Log(
+					channel.ctx,
+					level,
+					fmt.Sprintf(
+						"Connection to %s failed: %s. Retrying in %s.",
+						node,
+						strings.TrimSuffix(strings.TrimSpace(detail), "."),
+						delay.String(),
+					),
+					"node",
 					node,
-					strings.TrimSuffix(strings.TrimSpace(detail), "."),
-					delay.String(),
-				),
-				"node",
-				node,
-				"error",
-				detail,
-				"retry_in",
-				delay,
-			)
+					"error",
+					detail,
+					"retry_in",
+					delay,
+				)
+			}
 		}
 		timer := time.NewTimer(delay)
 		select {
@@ -295,8 +306,21 @@ func (s *Server) runChannel(channel *nodeChannel) {
 }
 
 type channelWarnings struct {
+	since    time.Time
 	next     time.Time
 	interval time.Duration
+}
+
+func (w *channelWarnings) level(now time.Time, reconnecting bool) (slog.Level, bool) {
+	first := w.since.IsZero()
+	if first {
+		w.since = now
+	}
+	// Give previously connected nodes a chance to recover before warning.
+	if reconnecting && now.Sub(w.since) < 30*time.Second {
+		return slog.LevelDebug, first
+	}
+	return slog.LevelWarn, w.allow(now)
 }
 
 func (w *channelWarnings) allow(now time.Time) bool {
@@ -314,6 +338,21 @@ func (w *channelWarnings) allow(now time.Time) bool {
 
 var errChannelMessage = errors.New("node sent an unsupported WebSocket message type")
 var errRuntimeEvent = errors.New("node sent an invalid or incomplete runtime event")
+
+func channelInterrupted(err error) bool {
+	if errors.Is(err, errRuntimeEvent) {
+		return false
+	}
+	switch websocket.CloseStatus(err) {
+	case websocket.StatusNormalClosure, websocket.StatusGoingAway, websocket.StatusAbnormalClosure:
+		return true
+	}
+	var network net.Error
+	return (errors.As(err, &network) && network.Timeout()) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH)
+}
 
 func nodeLogLabel(node NodeConfig) string {
 	address, err := url.Parse(node.URL)
@@ -404,9 +443,10 @@ func writeSocket(ctx context.Context, conn *websocket.Conn, data []byte) error {
 	return conn.Write(ctx, websocket.MessageText, data)
 }
 
-func socketHeartbeat(ctx context.Context, conn *websocket.Conn, label string) func() {
+func socketHeartbeat(ctx context.Context, conn *websocket.Conn) func() error {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	var pingErr error
 	go func() {
 		defer close(done)
 		ticker := time.NewTicker(15 * time.Second)
@@ -420,9 +460,8 @@ func socketHeartbeat(ctx context.Context, conn *websocket.Conn, label string) fu
 				err := conn.Ping(pingContext)
 				stop()
 				if nil != err {
-					if nil == ctx.Err() {
-						detail := safeTransportError(err)
-						slog.Warn(fmt.Sprintf("Connection check for %s failed: %s", label, detail), "peer", label, "error", detail)
+					if nil == ctx.Err() || errors.Is(err, context.DeadlineExceeded) {
+						pingErr = err
 					}
 					_ = conn.CloseNow()
 					return
@@ -430,7 +469,11 @@ func socketHeartbeat(ctx context.Context, conn *websocket.Conn, label string) fu
 			}
 		}
 	}()
-	return func() { cancel(); <-done }
+	return func() error {
+		cancel()
+		<-done
+		return pingErr
+	}
 }
 
 func (s *Server) shellEvent(channel *nodeChannel, message protocol.ChannelMessage) {

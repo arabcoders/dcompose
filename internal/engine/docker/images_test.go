@@ -18,13 +18,14 @@ var testPlatform = engine.ImagePlatform{OS: "linux", Architecture: "amd64"}
 
 func digest(letter string) string { return "sha256:" + strings.Repeat(letter, 64) }
 
-func TestImageChanged(t *testing.T) {
+func TestImageChange(t *testing.T) {
 	for _, test := range []struct {
 		name, container, local, fail string
-		changed, failed              bool
+		previous, current            string
+		failed                       bool
 	}{
-		{name: "current", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:old\n"},
-		{name: "changed", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:new\n", changed: true},
+		{name: "current", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:old\n", previous: "sha256:old", current: "sha256:old"},
+		{name: "changed", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:new\n", previous: "sha256:old", current: "sha256:new"},
 		{name: "container_error", fail: "container", failed: true},
 		{name: "image_error", container: `{"id":"sha256:old","ref":"nginx:latest"}`, fail: "image", failed: true},
 		{name: "invalid", container: "invalid", failed: true},
@@ -53,9 +54,9 @@ func TestImageChanged(t *testing.T) {
 				}
 				return []byte(test.local), nil, nil
 			})
-			changed, err := d.ImageChanged(context.Background(), engine.Service{Name: "web", Image: "sha256:old"})
-			if test.changed != changed || test.failed != (nil != err) {
-				t.Fatalf("changed=%t, err=%v", changed, err)
+			previous, current, err := d.ImageChange(context.Background(), engine.Service{Name: "web", Image: "sha256:old"})
+			if test.previous != previous || test.current != current || test.failed != (nil != err) {
+				t.Fatalf("previous=%q, current=%q, err=%v", previous, current, err)
 			}
 		})
 	}
@@ -139,15 +140,16 @@ func TestImageDiagnostics(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(original) })
 	for _, test := range []struct {
-		name, fail, output     string
-		commandError, canceled bool
+		name, fail, output              string
+		commandError, canceled, missing bool
 	}{
-		{"container_command", "container", "secret-inspect-stdout", true, false},
-		{"image_command", "image", "secret-inspect-stdout", true, false},
-		{"container_json", "container", `{"id":"secret-inspect-stdout",`, false, false},
-		{"image_json", "image", `{"Config":{"Env":["secret-inspect-stdout"]},`, false, false},
-		{"missing_id", "container", `{"Config":{"Env":["secret-inspect-stdout"]}}`, false, false},
-		{"canceled", "image", "secret-inspect-stdout", true, true},
+		{"container_command", "container", "secret-inspect-stdout", true, false, false},
+		{"image_command", "image", "secret-inspect-stdout", true, false, false},
+		{"container_json", "container", `{"id":"secret-inspect-stdout",`, false, false, false},
+		{"image_json", "image", `{"Config":{"Env":["secret-inspect-stdout"]},`, false, false, false},
+		{"missing_id", "container", `{"Config":{"Env":["secret-inspect-stdout"]}}`, false, false, false},
+		{"canceled", "image", "secret-inspect-stdout", true, true, false},
+		{"container_gone", "container", "secret-inspect-stdout", true, false, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			logs.Reset()
@@ -158,6 +160,9 @@ func TestImageDiagnostics(t *testing.T) {
 					if test.commandError {
 						if test.canceled {
 							cancel()
+						}
+						if test.missing {
+							return nil, []byte("Error response from daemon: No such container: web\n"), errors.New("exit status 1")
 						}
 						return []byte(test.output), []byte("sentinel command stderr"), errors.New("sentinel command failure")
 					}
@@ -172,9 +177,9 @@ func TestImageDiagnostics(t *testing.T) {
 			if "error" != got.Status || "inspect_error" != got.Reason {
 				t.Fatalf("target: %+v", got)
 			}
-			if test.canceled {
+			if test.canceled || test.missing {
 				if 0 != logs.Len() {
-					t.Fatalf("shutdown logged a failure: %s", &logs)
+					t.Fatalf("transient failure logged a warning: %s", &logs)
 				}
 				return
 			}

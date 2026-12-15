@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia'
 import { NuxtLayout } from '#components'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import KadoPose from '~/components/KadoPose.vue'
 import { useWorkspaceStore } from '~/store/workspace'
 
 const workspace = useWorkspaceStore()
@@ -18,18 +19,14 @@ const { nodes, ready, error, streamError } = storeToRefs(workspace)
         variant="soft"
         :title="error || streamError"
       />
-      <UAlert
+      <section
         v-else-if="ready && 0 === nodes.length"
-        color="neutral"
-        variant="soft"
-        title="No nodes added"
+        class="flex flex-col items-center gap-4 py-12 text-center"
       >
-        <template #actions
-          ><UButton size="sm" icon="i-lucide-plus" @click="workspace.openSettings('nodes')"
-            >Add node</UButton
-          ></template
-        >
-      </UAlert>
+        <KadoPose class="size-40" />
+        <h1 class="text-xl font-semibold text-highlighted">Connect your first node</h1>
+        <UButton icon="i-lucide-plus" @click="workspace.openSettings('nodes')">Add node</UButton>
+      </section>
 
       <div class="min-w-0">
         <div v-if="!ready" class="app-frame space-y-4 p-5" aria-label="Loading stacks">

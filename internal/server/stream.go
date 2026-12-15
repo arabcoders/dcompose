@@ -229,30 +229,32 @@ func (s *Server) streamEvent(channel *nodeChannel, message protocol.ChannelMessa
 		if 400 > status || 599 < status {
 			status = 502
 		}
-		detail := fmt.Sprintf("Could not load %s on %s", subscription.view(), nodeLogLabel(channel.node))
-		if 400 <= message.Status && 599 >= message.Status {
-			detail += fmt.Sprintf(" (HTTP %d)", message.Status)
+		if "stats.attach" != subscription.kind || protocol.StatsUnavailable != message.Error {
+			detail := fmt.Sprintf("Could not load %s on %s", subscription.view(), nodeLogLabel(channel.node))
+			if 400 <= message.Status && 599 >= message.Status {
+				detail += fmt.Sprintf(" (HTTP %d)", message.Status)
+			}
+			if "" != message.Error {
+				detail += ": " + message.Error
+			} else {
+				detail += "."
+			}
+			slog.Error(
+				detail,
+				"node",
+				nodeLogLabel(channel.node),
+				"operation",
+				subscription.kind,
+				"resource",
+				subscription.resource,
+				"stream",
+				subscription.stream,
+				"status",
+				message.Status,
+				"error",
+				message.Error,
+			)
 		}
-		if "" != message.Error {
-			detail += ": " + message.Error
-		} else {
-			detail += "."
-		}
-		slog.Error(
-			detail,
-			"node",
-			nodeLogLabel(channel.node),
-			"operation",
-			subscription.kind,
-			"resource",
-			subscription.resource,
-			"stream",
-			subscription.stream,
-			"status",
-			message.Status,
-			"error",
-			message.Error,
-		)
 		message = protocol.ChannelMessage{Type: "error", Status: status, Error: "Could not load the requested view. Try again."}
 	} else {
 		if "stats.attach" == subscription.kind {

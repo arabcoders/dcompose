@@ -51,8 +51,9 @@ func (d *detachedDriver) RemoveDetached(_ context.Context, name string) error {
 func detachedFixture(t *testing.T) (*agent, *detachedDriver, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	a := newAgent(ctx, config{Global: globalConfig{Engine: "docker", Paired: true}})
-	if err := a.initRegistries(t.TempDir()); nil != err {
+	dir := t.TempDir()
+	a := newAgent(ctx, config{path: filepath.Join(dir, "agent.toml"), Global: globalConfig{Engine: "docker", Paired: true}})
+	if err := a.initRegistries(dir); nil != err {
 		t.Fatal(err)
 	}
 	driver := &detachedDriver{Driver: a.engine, self: &engine.SelfContainer{ID: "node", Image: "sha256:old", Project: "self"}}

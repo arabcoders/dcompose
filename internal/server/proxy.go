@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -132,10 +131,7 @@ func checkNode(ctx context.Context, node NodeConfig, client *http.Client) (nodeH
 		return health, readNodeHTTPError(response, "node health check")
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
-	if err := decoder.Decode(&health); nil != err {
-		return health, errNodeHealth
-	}
-	if err := decoder.Decode(new(any)); io.EOF != err {
+	if err := protocol.DecodeJSON(decoder, &health); nil != err {
 		return health, errNodeHealth
 	}
 	if protocol.AgentAPI != health.APIVersion {
@@ -144,102 +140,69 @@ func checkNode(ctx context.Context, node NodeConfig, client *http.Client) (nodeH
 	return health, nil
 }
 
-func (s *Server) proxy(w http.ResponseWriter, r *http.Request, route string) {
-	parts := strings.Split(route, "/")
-	if 2 > len(parts) || !identity.MatchString(parts[0]) {
-		apiError(w, 404, "Not found.")
-		return
+type proxyResponse struct {
+	*http.Response
+	operation string
+	label     string
+}
+
+func (s *Server) proxy(w http.ResponseWriter, r *http.Request, path, operation, safeMessage string) {
+	response := s.proxyRequest(w, r, path, operation, nil)
+	if nil != response {
+		response.forward(w, r, safeMessage)
 	}
-	nodeID := parts[0]
+}
+
+func (s *Server) proxyRequest(w http.ResponseWriter, r *http.Request, path, operation string, requestBody []byte) *proxyResponse {
+	nodeID := r.PathValue("node")
 	config, _ := s.snapshot()
-	node, ok := config.Nodes[nodeID]
-	if !ok {
-		apiError(w, 404, "Node not found. Choose another node.")
-		return
-	}
-	if node.Paused {
-		apiError(w, http.StatusConflict, errNodePaused.Error())
-		return
-	}
-	path := "/" + strings.Join(parts[1:], "/")
-	statusOnly, safeMessage, valid := allowedRoute(r.Method, parts[1:])
-	if !valid {
-		apiError(w, 404, "Not found.")
-		return
-	}
+	label := nodeLogLabel(config.Nodes[nodeID])
 	var body io.Reader
-	var requestBody []byte
-	if "POST" == r.Method || "PUT" == r.Method {
-		payload, ok := proxyBody(w, r, parts[1:])
-		if !ok {
-			return
-		}
-		body = bytes.NewReader(payload)
-		requestBody = payload
+	if nil != requestBody {
+		body = bytes.NewReader(requestBody)
 	}
-	operation := proxyOperation(r.Method, parts[1:], requestBody)
-	label := nodeLogLabel(node)
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	if "POST" == r.Method && ("/images/check" == path || strings.HasSuffix(path, "/images/check")) {
-		s.requestImageChecks(w, r, nodeID, imageStackRoute(path), requestBody)
-		return
-	}
-	if "POST" == r.Method && strings.HasSuffix(path, "/actions") {
-		var input struct {
-			Action string `json:"action"`
-		}
-		_ = json.Unmarshal(requestBody, &input)
-		if "deploy" == input.Action || "start" == input.Action || "pull" == input.Action || "update" == input.Action {
-			if err := s.awaitRegistries(ctx, nodeID); nil != err {
-				if errors.Is(err, errNodePaused) {
-					proxyError(w, err)
-					return
-				}
-				slog.Error(
-					fmt.Sprintf("Could not %s on %s: %v", operation, label, err),
-					"node",
-					label,
-					"operation",
-					operation,
-					"status",
-					http.StatusServiceUnavailable,
-					"error",
-					err,
-				)
-				apiError(
-					w,
-					http.StatusServiceUnavailable,
-					"Registry credentials are not synchronized with this node. Check registry settings or reconnect the node.",
-				)
-				return
-			}
-		}
-	}
-	response, err := s.connect(ctx, nodeID, r.Method, path, body)
+	response, err := s.connect(r.Context(), nodeID, r.Method, path, body)
 	if nil != err {
 		if context.Canceled == r.Context().Err() {
-			return
+			return nil
 		}
 		if errors.Is(err, errNodePaused) {
 			proxyError(w, err)
-			return
+			return nil
 		}
 		detail := safeTransportError(err)
 		slog.Error(fmt.Sprintf("Could not %s on %s: %s", operation, label, detail), "node", label, "operation", operation, "error", detail)
 		proxyError(w, err)
-		return
+		return nil
 	}
-	defer func() { _ = response.Body.Close() }()
+	return &proxyResponse{Response: response, operation: operation, label: label}
+}
+
+func (response *proxyResponse) forward(w http.ResponseWriter, r *http.Request, safeMessage string) {
+	if payload := response.decode(w, r, safeMessage); nil != payload {
+		jsonResponse(w, response.StatusCode, payload)
+	}
+}
+
+func decodeProxyObject(body io.Reader) (map[string]json.RawMessage, string) {
 	var payload map[string]json.RawMessage
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 16<<20))
-	if err := decoder.Decode(&payload); nil != err || nil == payload {
+	decoder := json.NewDecoder(io.LimitReader(body, 16<<20))
+	if err := protocol.DecodeJSON(decoder, &payload); nil != err {
+		return nil, safeTransportError(err)
+	}
+	if nil == payload {
+		return nil, "expected a JSON object"
+	}
+	return payload, ""
+}
+
+func (response *proxyResponse) decode(w http.ResponseWriter, r *http.Request, safeMessage string) map[string]json.RawMessage {
+	defer func() { _ = response.Body.Close() }()
+	operation, label := response.operation, response.label
+	payload, detail := decodeProxyObject(response.Body)
+	if nil == payload {
 		if context.Canceled == r.Context().Err() {
-			return
-		}
-		detail := "expected a JSON object"
-		if nil != err {
-			detail = safeTransportError(err)
+			return nil
 		}
 		slog.Error(
 			fmt.Sprintf("Could not %s on %s: invalid JSON response (HTTP %d): %s", operation, label, response.StatusCode, detail),
@@ -253,27 +216,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, route string) {
 			detail,
 		)
 		apiError(w, 502, "Could not load data from this node. Try again.")
-		return
-	}
-	if err := decoder.Decode(new(any)); io.EOF != err {
-		if context.Canceled == r.Context().Err() {
-			return
-		}
-		detail := "expected only one JSON object"
-		if nil != err {
-			detail = safeTransportError(err)
-		}
-		slog.Error(
-			fmt.Sprintf("Could not %s on %s: extra or invalid response data (HTTP %d): %s", operation, label, response.StatusCode, detail),
-			"node",
-			label,
-			"operation",
-			operation,
-			"status",
-			response.StatusCode,
-		)
-		apiError(w, 502, "Could not load data from this node. Try again.")
-		return
+		return nil
 	}
 	if 200 > response.StatusCode || 300 <= response.StatusCode {
 		var detail string
@@ -292,303 +235,22 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, route string) {
 			"error",
 			detail,
 		)
-	}
-	if 200 > response.StatusCode || 300 <= response.StatusCode {
+
 		message := safeMessage
-		if "" == message {
-			message = "Could not complete the task on this node. Try again."
-		}
 		switch response.StatusCode {
 		case http.StatusUnauthorized:
 			message = "Node authentication failed. Check its token in node settings."
 		case http.StatusForbidden:
 			message = "Node rejected this request. Check its allowed IP settings."
-		case http.StatusBadRequest:
-			if "PUT" == r.Method && 3 == len(parts) && "stacks" == parts[1] {
-				message = "Compose validation failed. Check the Compose and .env files."
-			}
-		case http.StatusConflict:
-			if "POST" == r.Method && 3 == len(parts) && "stacks" == parts[1] {
-				message = "The destination stack already exists or is busy."
-			}
 		}
 		status := response.StatusCode
 		if 400 > status {
 			status = 502
 		}
 		apiError(w, status, message)
-		return
+		return nil
 	}
-	if statusOnly {
-		payload = onlyFields(payload, "name", "status", "services", "busy")
-	}
-	if stack := imageStackRoute(path); "" != stack {
-		if "GET" == r.Method && (path == "/stacks/"+stack || strings.HasSuffix(path, "/status")) {
-			s.hubMu.Lock()
-			s.imageRuntimeLocked(nodeID, payload)
-			s.hubMu.Unlock()
-		} else if http.StatusAccepted == response.StatusCode && ("POST" == r.Method || "DELETE" == r.Method) {
-			var status, relay string
-			_ = json.Unmarshal(payload["status"], &status)
-			_ = json.Unmarshal(payload["relay"], &relay)
-			if "accepted" != status || ("" != relay && !identity.MatchString(relay)) {
-				slog.Error(
-					fmt.Sprintf("Could not %s on %s: invalid action acceptance response", operation, label),
-					"node",
-					label,
-					"operation",
-					operation,
-				)
-				apiError(w, http.StatusBadGateway, "Could not run the stack action. Check the node logs.")
-				return
-			}
-			if "" != relay {
-				s.startRelay(nodeID, relay)
-			}
-			jsonResponse(w, http.StatusAccepted, map[string]string{"status": "accepted"})
-			return
-		}
-	}
-	jsonResponse(w, response.StatusCode, payload)
-}
-
-func proxyOperation(method string, parts []string, body []byte) string {
-	switch parts[0] {
-	case "health":
-		return "check node health"
-	case "info":
-		return "load node information"
-	case "shells":
-		return fmt.Sprintf("close shell %q", parts[1])
-	case "images":
-		return "check image updates"
-	case "stacks":
-		if 1 == len(parts) {
-			return "list stacks"
-		}
-		stack := fmt.Sprintf("stack %q", parts[1])
-		if 2 == len(parts) {
-			switch method {
-			case "POST":
-				return "create " + stack
-			case "PUT":
-				return "save " + stack
-			case "DELETE":
-				return "delete " + stack
-			default:
-				return "load " + stack
-			}
-		}
-		var input struct {
-			Action    string `json:"action"`
-			Service   string `json:"service"`
-			Container string `json:"container"`
-			Shell     string `json:"shell"`
-		}
-		_ = json.Unmarshal(body, &input)
-		switch parts[2] {
-		case "actions":
-			if "" != input.Service {
-				return fmt.Sprintf("%s service %q in %s", input.Action, input.Service, stack)
-			}
-			return input.Action + " " + stack
-		case "shells":
-			return fmt.Sprintf("open a %s shell in container %q for %s", input.Shell, input.Container, stack)
-		case "images":
-			if "" != input.Container {
-				return fmt.Sprintf("check image updates for container %q in %s", input.Container, stack)
-			}
-			return "check image updates for " + stack
-		default:
-			return "load status for " + stack
-		}
-	}
-	return "complete the node request"
-}
-
-var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
-
-func allowedRoute(method string, p []string) (statusOnly bool, safeMessage string, valid bool) {
-	if 1 == len(p) {
-		switch p[0] {
-		case "health":
-			valid = "GET" == method
-			safeMessage = "Could not check node health. Try again."
-		case "stacks":
-			valid = "GET" == method
-			safeMessage = "Could not load stacks. Try again."
-		case "info":
-			valid = "GET" == method
-			safeMessage = "Could not load node information. Try again."
-		}
-		return
-	}
-	if 2 > len(p) {
-		return
-	}
-	switch p[0] {
-	case "images":
-		valid = "POST" == method && 2 == len(p) && "check" == p[1]
-		safeMessage = "Could not check updates. Try again."
-	case "stacks":
-		if !stackName.MatchString(p[1]) {
-			return
-		}
-		if 2 == len(p) {
-			valid = "GET" == method || "POST" == method || "PUT" == method || "DELETE" == method
-			switch method {
-			case "POST":
-				safeMessage = "Could not create the stack. Try again."
-			case "PUT":
-				safeMessage = "Could not save the stack. Try again."
-			case "DELETE":
-				safeMessage = "Could not delete the stack. Try again."
-			default:
-				safeMessage = "Could not load the stack. Try again."
-			}
-			return
-		}
-		if 3 == len(p) {
-			switch p[2] {
-			case "status":
-				valid = "GET" == method
-				statusOnly = true
-				safeMessage = "Could not load stack status. Try again."
-			case "actions":
-				valid = "POST" == method
-				safeMessage = "Could not run the stack action. Try again."
-			case "shells":
-				valid = "POST" == method
-				safeMessage = "Could not open the shell. Try again."
-			}
-		} else if 4 == len(p) && "images" == p[2] && "check" == p[3] {
-			valid = "POST" == method
-			safeMessage = "Could not check updates. Try again."
-		}
-	case "shells":
-		if !identity.MatchString(p[1]) {
-			return
-		}
-		if 2 == len(p) {
-			valid = "DELETE" == method
-			safeMessage = "Could not close the shell. Try again."
-			return
-		}
-	}
-	return
-}
-
-func proxyBody(w http.ResponseWriter, r *http.Request, p []string) ([]byte, bool) {
-	var payload any
-	switch {
-	case 2 == len(p) && "images" == p[0] && "check" == p[1]:
-		input := &struct{}{}
-		if 0 != r.ContentLength && !decodeBody(w, r, &input, 16<<10) {
-			return nil, false
-		}
-		if nil == input {
-			apiError(w, 400, "Invalid JSON request.")
-			return nil, false
-		}
-		payload = input
-	case 4 == len(p) && "stacks" == p[0] && "images" == p[2] && "check" == p[3]:
-		input := &struct {
-			Container json.RawMessage `json:"container"`
-		}{}
-		if 0 != r.ContentLength && !decodeBody(w, r, &input, 16<<10) {
-			return nil, false
-		}
-		if nil == input {
-			apiError(w, 400, "Invalid JSON request.")
-			return nil, false
-		}
-		request := struct {
-			Container *string `json:"container,omitempty"`
-		}{}
-		if 0 != len(input.Container) {
-			if err := json.Unmarshal(
-				input.Container,
-				&request.Container,
-			); nil != err || nil == request.Container ||
-				"" == strings.TrimSpace(*request.Container) {
-				apiError(w, 400, "Specify a nonempty container name.")
-				return nil, false
-			}
-		}
-		payload = request
-	case 2 == len(p) && "stacks" == p[0] && "POST" == r.Method:
-		input := struct {
-			Compose   string `json:"compose"`
-			Env       string `json:"env"`
-			Overwrite bool   `json:"overwrite"`
-		}{}
-		if !decodeBody(w, r, &input, 4<<20) {
-			return nil, false
-		}
-		if "" == strings.TrimSpace(input.Compose) {
-			apiError(w, 400, "Compose content is required.")
-			return nil, false
-		}
-		payload = input
-	case 2 == len(p) && "stacks" == p[0]:
-		input := struct {
-			Compose string `json:"compose"`
-			Env     string `json:"env"`
-		}{}
-		if !decodeBody(w, r, &input, 4<<20) {
-			return nil, false
-		}
-		if "" == strings.TrimSpace(input.Compose) {
-			apiError(w, 400, "Compose content is required.")
-			return nil, false
-		}
-		payload = input
-	case 3 == len(p) && "actions" == p[2]:
-		input := struct {
-			Action  string `json:"action"`
-			Service string `json:"service,omitempty"`
-		}{}
-		if !decodeBody(w, r, &input, 16<<10) {
-			return nil, false
-		}
-		switch input.Action {
-		case "deploy", "start", "stop", "restart", "pull", "update", "down":
-		default:
-			apiError(w, 400, "Invalid stack action.")
-			return nil, false
-		}
-		if "" != input.Service &&
-			(!serviceName.MatchString(input.Service) || ("start" != input.Action && "stop" != input.Action && "restart" != input.Action && "update" != input.Action)) {
-			apiError(w, 400, "Use a valid service name with start, stop, restart or update only.")
-			return nil, false
-		}
-		payload = input
-	case 3 == len(p) && "stacks" == p[0] && "shells" == p[2]:
-		input := struct {
-			Container string `json:"container"`
-			Shell     string `json:"shell"`
-			Cols      int    `json:"cols"`
-			Rows      int    `json:"rows"`
-		}{Shell: "sh", Cols: 120, Rows: 30}
-		if !decodeBody(w, r, &input, 16<<10) {
-			return nil, false
-		}
-		if "" == strings.TrimSpace(input.Container) ||
-			("sh" != input.Shell && "bash" != input.Shell && "ash" != input.Shell && "dash" != input.Shell) ||
-			!validSize(input.Cols, input.Rows) {
-			apiError(w, 400, "Specify a container, an allowed shell (sh, bash, ash or dash), and 1-500 columns and rows.")
-			return nil, false
-		}
-		payload = input
-	default:
-		return nil, true
-	}
-	body, err := json.Marshal(payload)
-	if nil != err {
-		apiError(w, 400, "Invalid request.")
-		return nil, false
-	}
-	return body, true
+	return payload
 }
 
 func validSize(cols, rows int) bool { return 1 <= cols && 500 >= cols && 1 <= rows && 500 >= rows }

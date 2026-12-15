@@ -197,6 +197,24 @@ func TestHealthVersions(t *testing.T) {
 	}
 }
 
+func TestHealthBuild(t *testing.T) {
+	a, _ := fixture(t)
+	oldSHA, oldDate, oldBranch := commitSHA, buildDate, buildBranch
+	t.Cleanup(func() { commitSHA, buildDate, buildBranch = oldSHA, oldDate, oldBranch })
+	commitSHA = "0123456789abcdef0123456789abcdef01234567"
+	buildDate = "2026-04-03"
+	buildBranch = "fixture-branch"
+
+	w := request(a, http.MethodGet, "/health", "")
+	var health nodeHealth
+	if err := json.Unmarshal(w.Body.Bytes(), &health); nil != err {
+		t.Fatal(err)
+	}
+	if 200 != w.Code || commitSHA != health.CommitSHA || buildDate != health.BuildDate || buildBranch != health.Branch {
+		t.Fatalf("build metadata: %s", w.Body)
+	}
+}
+
 func TestRouteAuth(t *testing.T) {
 	a, _ := fixture(t)
 	for _, route := range []struct{ method, path string }{{"GET", "/health"}, {"POST", "/stacks/demo"}, {"PUT", "/stacks/demo"}, {"POST", "/images/inspect"}, {"POST", "/registry/request"}} {
@@ -445,6 +463,57 @@ func TestStatus(t *testing.T) {
 	write(t, filepath.Join(fake, "failps"), "")
 	if w := request(a, "GET", "/stacks/demo", ""); !strings.Contains(w.Body.String(), `"status":"unknown"`) {
 		t.Fatal("failed status not unknown")
+	}
+}
+
+func TestOneShotStatus(t *testing.T) {
+	a, fake := fixture(t)
+	seed(t, a, "demo", "compose.yaml")
+	write(t, filepath.Join(fake, "container-labels-job"), `{"io.dcompose.oneshot":"true"}`)
+	write(t, filepath.Join(fake, "ps"), `[{"State":"running"},{"Name":"job","State":"exited","ExitCode":0}]`)
+
+	for _, path := range []string{"/stacks/demo", "/stacks/demo/status"} {
+		w := request(a, "GET", path, "")
+		var result stack
+		if err := json.Unmarshal(w.Body.Bytes(), &result); nil != err || "running" != result.Status || 2 != len(result.Services) {
+			t.Fatalf("%s: %s %v", path, w.Body, err)
+		}
+		job := result.Services[1]
+		if "exited" != job.State || nil == job.ExitCode || 0 != *job.ExitCode {
+			t.Fatalf("%s: %+v", path, job)
+		}
+	}
+}
+
+func TestSuccessfulExits(t *testing.T) {
+	a, _ := fixture(t)
+	web := service{State: "running"}
+	job := service{State: "exited", ExitCode: new(0), OneShot: true}
+	worker := service{State: "exited", ExitCode: new(0)}
+	if got := a.stackStatus([]service{web, job, worker}); "partial" != got {
+		t.Fatalf("unlabeled exit: %s", got)
+	}
+
+	c, err := readConfig(configFixture(t, "ignore_successful_exits = true", ""))
+	if nil != err {
+		t.Fatal(err)
+	}
+	a.config = c
+	if got := a.stackStatus([]service{web, job, worker}); "running" != got {
+		t.Fatalf("node-wide setting: %s", got)
+	}
+	if got := a.stackStatus([]service{job, worker}); "stopped" != got {
+		t.Fatalf("all exited: %s", got)
+	}
+	for _, s := range []service{
+		{State: "exited", OneShot: true, ExitCode: new(1)},
+		{State: "exited", OneShot: true},
+		{State: "dead", OneShot: true, ExitCode: new(0)},
+		{State: "created", ExitCode: new(0)},
+	} {
+		if got := a.stackStatus([]service{web, s}); "partial" != got {
+			t.Fatalf("%+v: %s", s, got)
+		}
 	}
 }
 

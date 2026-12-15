@@ -276,6 +276,7 @@ func TestChannelErrors(t *testing.T) {
 		{"closed", "DEBUG", fmt.Errorf("failed to write frame: %w", net.ErrClosed), false},
 		{"normal", "DEBUG", websocket.CloseError{Code: websocket.StatusNormalClosure}, false},
 		{"going-away", "DEBUG", websocket.CloseError{Code: websocket.StatusGoingAway}, false},
+		{"timeout", "DEBUG", fmt.Errorf("failed to wait for pong: %w", context.DeadlineExceeded), false},
 		{"partial", "WARN", fmt.Errorf("failed to read: %w", io.ErrUnexpectedEOF), false},
 		{"protocol", "WARN", websocket.CloseError{Code: websocket.StatusProtocolError}, false},
 		{"invalid-json", "WARN", websocket.CloseError{Code: websocket.StatusInvalidFramePayloadData}, false},

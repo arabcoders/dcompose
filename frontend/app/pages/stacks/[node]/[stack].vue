@@ -15,26 +15,36 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import Editor from '~/components/Editor.vue'
 import CreateCopyModal from '~/components/CreateCopyModal.vue'
+import KadoEmpty from '~/components/KadoEmpty.vue'
+import KadoPose from '~/components/KadoPose.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import StatCard from '~/components/StatCard.vue'
 import ContainerShell from '~/components/stacks/ContainerShell.vue'
+import RunCommandImport from '~/components/stacks/RunCommandImport.vue'
 import StackLogs from '~/components/stacks/StackLogs.vue'
 import { useDialog } from '~/composables/useDialog'
 import { useWorkspaceStream } from '~/composables/useWorkspaceStream'
 import { useWorkspaceStore } from '~/store/workspace'
 import { useAuthStore } from '~/store/auth'
 import { useRealtimeStore } from '~/store/realtime'
-import type { Service, Stack, StackAction, StackStatsTotals, StatCardProps } from '~/types'
+import type {
+  Service,
+  Stack,
+  StackAction,
+  StackStatsTotals,
+  StatCardProps,
+  UpdateRecord,
+} from '~/types'
 import { notification, parse_api_response, request } from '~/utils'
 import {
   workspaceErrorMessage,
   imageUpdateLabel,
   imageUpdateTooltip,
   stackStatusLabel,
-  containerCreatedAt,
+  containerProblem,
   containerUptime,
   parseStackStats,
   aggregateStackStats,
-  stackStatsAge,
 } from '~/utils/stacks'
 
 definePageMeta({ layout: 'workspace' })
@@ -138,20 +148,26 @@ const copyConfiguration = async (content: string, label: string) => {
 }
 
 const showCompose = useStorage('stacks_show_compose', false)
+const showRunImport = ref(false)
 const showEnv = ref(false)
 const configurationLoaded = ref(false)
 const configurationLoading = ref(false)
 const isNew = ref(false)
 const editing = ref(false)
 const dirty = computed(() => compose.value !== savedCompose.value || env.value !== savedEnv.value)
+const updating = computed(() => false === runtime.value?.updateSort?.finished)
 const busy = computed(
-  () => saving.value || workspace.isSubmitting(node.value, name.value) || !!runtime.value?.busy,
+  () =>
+    updating.value ||
+    saving.value ||
+    workspace.isSubmitting(node.value, name.value) ||
+    !!runtime.value?.busy,
 )
 const active = computed(() =>
   runtime.value?.services.some((service) => 'running' === service.state),
 )
 const containerNames = computed(() =>
-  (runtime.value?.services ?? []).map((service) => service.name),
+  active.value ? (runtime.value?.services ?? []).map((service) => service.name) : [],
 )
 const statsStopped = computed(() => {
   const state = selectedRuntime.value
@@ -162,9 +178,6 @@ const statsSample = computed(() =>
 )
 const statsFresh = ref(false)
 const stats = computed(() => statsSample.value?.containers ?? null)
-const statsAge = computed(() =>
-  statsSample.value ? stackStatsAge(statsSample.value.receivedAt, now.value) : '',
-)
 const statsStream = useWorkspaceStream((message) => {
   if ('stack.stats' === message.event) {
     realtime.rememberStackStats(node.value, name.value, parseStackStats(message.data).containers)
@@ -172,14 +185,9 @@ const statsStream = useWorkspaceStream((message) => {
   }
 })
 const statsError = statsStream.error
-const statsStale = computed(
-  () =>
-    !!statsSample.value &&
-    (!statsFresh.value || !active.value || !connected.value || !!statsError.value),
-)
-const statsStatus = computed(() =>
-  statsSample.value && statsStale.value
-    ? `Showing unverified stats sample. Updated ${statsAge.value}.`
+const staleStatsTime = computed(() =>
+  statsSample.value && (!statsFresh.value || !active.value || !connected.value || statsError.value)
+    ? new Date(statsSample.value.receivedAt).toISOString()
     : '',
 )
 const startStats = () => {
@@ -189,9 +197,37 @@ const startStats = () => {
     statsStream.start({ type: 'stats', node: node.value, resource: name.value })
   }
 }
+const containerIndicator = (service: Service) => {
+  if (!connected.value) {
+    return { pose: 'offline', color: 'neutral' } as const
+  }
+  if ('restarting' === service.state) {
+    return { pose: 'updating', color: 'warning' } as const
+  }
+  if (containerProblem(service)) {
+    return { pose: 'error', color: 'error' } as const
+  }
+  if ('running' === service.state) {
+    return 'starting' === service.health
+      ? ({ pose: 'assembling', color: 'warning' } as const)
+      : ({ pose: 'happy', color: 'success' } as const)
+  }
+  return { pose: 'idle', color: 'neutral' } as const
+}
+const lastUpdates = computed(() => {
+  const latest = new Map<string, UpdateRecord>()
+  for (const update of selectedNode.value?.updates ?? []) {
+    if (name.value === update.stack && 'success' === update.result && !latest.has(update.service)) {
+      latest.set(update.service, update)
+    }
+  }
+  return latest
+})
 const servicesWithStats = computed(() =>
   (runtime.value?.services ?? []).map((service) => ({
     ...service,
+    indicator: containerIndicator(service),
+    lastUpdate: lastUpdates.value.get(service.service),
     stats: stats.value?.find((item) => service.name === item.name),
   })),
 )
@@ -246,6 +282,12 @@ const moreActions = computed<Array<Array<DropdownMenuItem>>>(() => {
         icon: 'i-lucide-rotate-cw',
         disabled: unavailable.value || isNew.value || !active.value,
         onSelect: () => run('restart'),
+      },
+      {
+        label: 'Deploy',
+        icon: 'i-lucide-rocket',
+        disabled: unavailable.value || isNew.value || dirty.value,
+        onSelect: () => run('deploy'),
       },
     ],
     [
@@ -398,11 +440,28 @@ const revealConfiguration = async (edit = false) => {
 const toggleCompose = () => {
   if (showCompose.value) {
     showEnv.value = false
+    showRunImport.value = false
     showCompose.value = false
   } else {
     void revealConfiguration()
   }
 }
+
+const toggleRunImport = () => {
+  showCompose.value = true
+  showRunImport.value = !showRunImport.value
+}
+
+const applyRunImport = (yaml: string) => {
+  compose.value = yaml
+  showRunImport.value = false
+}
+
+watch(editing, (value) => {
+  if (!value) {
+    showRunImport.value = false
+  }
+})
 
 const load = () => {
   controller?.abort()
@@ -414,6 +473,7 @@ const load = () => {
   actionError.value = ''
   compose.value = ''
   showCreateCopy.value = false
+  showRunImport.value = false
   env.value = ''
   savedCompose.value = ''
   savedEnv.value = ''
@@ -678,9 +738,10 @@ onBeforeUnmount(() => {
             icon="i-lucide-cloud-download"
             color="neutral"
             variant="outline"
+            :loading="updating"
             :disabled="unavailable || isNew || editing"
             @click="run('update')"
-            >Update</UButton
+            >{{ updating ? 'Updating…' : 'Update' }}</UButton
           >
         </template>
         <UDropdownMenu
@@ -722,13 +783,23 @@ onBeforeUnmount(() => {
       {{ runtime ? 'Refreshing stack...' : 'Loading stack...' }}
     </div>
     <template v-if="!workspace.error && !workspace.streamError">
-      <UAlert v-if="error" color="error" :title="error" />
+      <UAlert v-if="error" color="error" :title="error" class="items-center">
+        <template #leading>
+          <KadoPose pose="error" face class="size-10 shrink-0" />
+        </template>
+      </UAlert>
       <p
         v-else-if="connectionError"
         role="status"
         class="flex items-center gap-2 text-sm text-muted"
       >
+        <KadoPose
+          v-if="!runtime"
+          :pose="selectedNode && !connected ? 'dagent-offline' : 'focused'"
+          class="size-20 shrink-0"
+        />
         <UIcon
+          v-else
           :name="'paused' === selectedNode?.connection ? 'i-lucide-pause' : 'i-lucide-unplug'"
           class="size-4 shrink-0"
         />
@@ -755,12 +826,15 @@ onBeforeUnmount(() => {
         {{ statsError }}
       </p>
       <p
-        v-if="statsStatus && !workspace.error && !workspace.streamError"
+        v-if="staleStatsTime && !workspace.error && !workspace.streamError"
         role="status"
         class="flex items-center gap-2 text-sm text-muted"
       >
         <UIcon name="i-lucide-history" class="size-4 shrink-0" />
-        {{ statsStatus }}
+        <span
+          >Showing unverified stats sample. Updated
+          <RelativeTime :timestamp="staleStatsTime" />.</span
+        >
       </p>
       <StackLogs
         v-if="!isNew"
@@ -779,13 +853,7 @@ onBeforeUnmount(() => {
 
       <div v-if="runtime || isNew" class="stack-workspace grid min-w-0 items-start gap-4">
         <section class="min-w-0 space-y-4" aria-label="Containers">
-          <UAlert
-            v-if="!runtime?.services.length"
-            color="neutral"
-            variant="soft"
-            icon="i-lucide-container"
-            title="No containers"
-          />
+          <KadoEmpty v-if="!runtime?.services.length" title="No containers" />
           <template v-else>
             <StatCard
               v-for="service in servicesWithStats"
@@ -795,6 +863,20 @@ onBeforeUnmount(() => {
               icon="i-lucide-container"
               :aria-label="service.name"
             >
+              <template #leading>
+                <KadoPose
+                  :pose="service.indicator.pose"
+                  face
+                  class="size-10 [--kado-success:currentColor]"
+                  :class="{
+                    'text-success': 'success' === service.indicator.color,
+                    'text-warning': 'warning' === service.indicator.color,
+                    'text-error': 'error' === service.indicator.color,
+                    'text-muted': 'neutral' === service.indicator.color,
+                    grayscale: !connected,
+                  }"
+                />
+              </template>
               <template #label>
                 <h3
                   class="break-all text-sm font-semibold tracking-normal text-highlighted normal-case"
@@ -804,7 +886,16 @@ onBeforeUnmount(() => {
                 </h3>
               </template>
               <template #value>
-                <span class="break-all font-mono text-xs text-muted">{{ service.image }}</span>
+                <div class="space-y-1 text-xs text-muted">
+                  <p class="break-all font-mono">{{ service.image }}</p>
+                  <p
+                    v-if="service.lastUpdate"
+                    :data-update-source="service.lastUpdate.source ?? 'automatic'"
+                  >
+                    {{ 'manual' === service.lastUpdate.source ? 'Manual' : 'Automatic' }} update
+                    <RelativeTime :timestamp="service.lastUpdate.updated_at" />
+                  </p>
+                </div>
               </template>
               <template #actions>
                 <span
@@ -813,11 +904,7 @@ onBeforeUnmount(() => {
                 >
                   <UIcon name="i-lucide-calendar" class="size-3.5 shrink-0" />
                   Created
-                  <UTooltip :text="service.created_at">
-                    <time :datetime="service.created_at" tabindex="0">
-                      {{ containerCreatedAt(service.created_at, now) }}
-                    </time>
-                  </UTooltip>
+                  <RelativeTime :timestamp="service.created_at" />
                 </span>
                 <template v-if="!editing">
                   <UButton
@@ -867,21 +954,16 @@ onBeforeUnmount(() => {
                 >
                   Up {{ containerUptime(service, now) }}
                 </UBadge>
-                <UBadge
-                  icon="i-lucide-container"
-                  :color="
-                    'unhealthy' === service.health || 'dead' === service.state
-                      ? 'error'
-                      : 'running' === service.state
-                        ? 'starting' === service.health
-                          ? 'warning'
-                          : 'success'
-                        : 'neutral'
-                  "
-                  size="sm"
-                  variant="subtle"
-                  >{{ `${service.state}${service.health ? ` / ${service.health}` : ''}` }}</UBadge
-                >
+                <UBadge :color="service.indicator.color" size="sm" variant="subtle">
+                  {{ service.state }}{{ service.health ? ` / ${service.health}` : '' }}
+                  <span
+                    v-if="
+                      ('exited' === service.state || 'stopped' === service.state) &&
+                      undefined !== service.exit_code
+                    "
+                    >({{ service.exit_code }})</span
+                  >
+                </UBadge>
                 <UTooltip
                   v-if="service.auto_update || service.check_interval"
                   :text="
@@ -906,7 +988,11 @@ onBeforeUnmount(() => {
                   </UBadge>
                 </UTooltip>
                 <UTooltip
-                  v-if="service.image_update"
+                  v-if="
+                    service.image_update &&
+                    !updating &&
+                    (!busy || 'checking' !== service.image_update.status)
+                  "
                   :text="imageUpdateTooltip(service.image_update)"
                   :ui="{ text: 'whitespace-pre-line' }"
                 >
@@ -1028,6 +1114,17 @@ onBeforeUnmount(() => {
               </h2>
               <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
                 <UButton
+                  v-if="editing"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  icon="i-lucide-terminal"
+                  :aria-expanded="showCompose && showRunImport"
+                  :disabled="busy"
+                  @click="toggleRunImport"
+                  >Import run command</UButton
+                >
+                <UButton
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -1080,6 +1177,13 @@ onBeforeUnmount(() => {
               </div>
             </template>
             <div v-if="showCompose" id="stack-compose-content">
+              <RunCommandImport
+                v-if="editing && showRunImport"
+                :compose="compose"
+                :replace-by-default="isNew"
+                :disabled="busy"
+                @converted="applyRunImport"
+              />
               <Editor
                 :key="`${node}/${name}/compose`"
                 :content="compose"

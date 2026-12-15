@@ -147,43 +147,6 @@ export const getLogLevel = (value: string): LogLevel => {
   }
 }
 
-export const formatLogDate = (value: string, format: 'detail' | 'timestamp' | 'clock'): string => {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
-  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit' }
-  return new Intl.DateTimeFormat('en', {
-    ...('clock' === format ? {} : ({ year: 'numeric', month: '2-digit', day: '2-digit' } as const)),
-    ...time,
-    ...('timestamp' === format ? ({ timeZoneName: 'longOffset' } as const) : {}),
-  }).format(date)
-}
-
-export const formatLogRelativeTime = (value: string): string => {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-    ['year', 365 * 24 * 60 * 60],
-    ['month', 30 * 24 * 60 * 60],
-    ['week', 7 * 24 * 60 * 60],
-    ['day', 24 * 60 * 60],
-    ['hour', 60 * 60],
-    ['minute', 60],
-    ['second', 1],
-  ]
-  const diff = Math.round((date.getTime() - Date.now()) / 1000)
-  const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
-  for (const [unit, seconds] of units) {
-    if (Math.abs(diff) >= seconds || 'second' === unit) {
-      return formatter.format(Math.round(diff / seconds), unit)
-    }
-  }
-  return formatter.format(0, 'second')
-}
-
 export const logNodeLabel = (entry: LogEntry): string => {
   if ('server' === entry.logger) {
     return 'Server'

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   compareStacks,
   containerProblem,
-  containerCreatedAt,
   containerUptime,
   workspaceErrorMessage,
   imageUpdateLabel,
@@ -10,8 +9,8 @@ import {
   parseWorkspaceEvent,
   aggregateStackStats,
   parseStackStats,
-  stackStatsAge,
 } from '../app/utils/stacks'
+import { formatExactTime } from '../app/utils/time'
 import type { Service, StackStatus } from '../app/types'
 
 test('stack order', () => {
@@ -110,15 +109,6 @@ describe('Container timing', () => {
     expect(
       containerUptime({ ...service, started_at: '2026-11-03T03:39:58.706987971+03:00' }, now),
     ).toBe(containerUptime(service, now))
-    expect(containerCreatedAt('2026-11-03T03:39:58+03:00', now)).toBe(
-      containerCreatedAt('2026-11-03T00:39:58Z', now),
-    )
-  })
-
-  test('live creation age', () => {
-    const created = '2026-11-03T00:39:58Z'
-    expect(containerCreatedAt(created, new Date('2026-11-03T00:40:36Z'))).toContain('38')
-    expect(containerCreatedAt(created, new Date('2026-11-03T00:40:37Z'))).toContain('39')
   })
 
   test.each([
@@ -216,15 +206,6 @@ describe('Stack stats', () => {
     { containers: [{ ...container, memory: undefined }] },
   ])('invalid stats %j', (value) => {
     expect(() => parseStackStats(JSON.stringify(value))).toThrow()
-  })
-})
-
-describe('Stack stats age', () => {
-  test('sample age', () => {
-    const now = new Date('2026-11-22T12:00:00Z')
-    expect(stackStatsAge(now.getTime(), now)).not.toContain('ago')
-    expect(stackStatsAge(now.getTime() - 5000, now)).toContain('5')
-    expect(stackStatsAge(now.getTime() - 60000, now)).toContain('1')
   })
 })
 
@@ -436,7 +417,7 @@ describe('Workspace events', () => {
     expect(imageUpdateTooltip(update)).not.toContain(update.reason)
     const checkedAt = '2026-10-25T09:00:00Z'
     expect(imageUpdateTooltip({ ...update, checked_at: checkedAt })).toContain(
-      new Date(checkedAt).toLocaleString(),
+      formatExactTime(checkedAt),
     )
   })
 

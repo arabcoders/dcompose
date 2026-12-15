@@ -19,6 +19,10 @@ func TestBackupFiles(t *testing.T) {
 	second := seed(t, a, "second", "docker-compose.yml")
 	write(t, filepath.Join(second, ".env"), "")
 	seed(t, a, "third", "compose.yml")
+	unmanaged := seed(t, a, "unmanaged", "compose.yml")
+	write(t, filepath.Join(unmanaged, "compose.yml"), "x-dcompose-managed: false\nservices: {}\n")
+	write(t, filepath.Join(unmanaged, "docker-compose.yml"), "services: {}\n")
+	write(t, filepath.Join(unmanaged, ".env"), "EXAMPLE=value\n")
 	w := request(a, "GET", "/backup", "")
 	if 200 != w.Code {
 		t.Fatal(w.Code, w.Body.String())

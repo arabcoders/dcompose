@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/arabcoders/dcompose/internal/engine"
+	"github.com/arabcoders/dcompose/internal/protocol"
 )
 
 // statsSampler fans one on-demand sampling loop out to every attached stream,
@@ -126,16 +127,20 @@ func (a *agent) sampleStats(name string, sampler *statsSampler) {
 			if apiErr, ok := errors.AsType[*apiError](err); ok {
 				code = apiErr.code
 			}
+			detail := statsFailureCause(err)
+			if engineErr, ok := errors.AsType[*engine.Error](err); ok && "" != engineErr.Operation {
+				detail = engineErr.Operation + ": " + detail
+			}
 			slog.Error(
 				fmt.Sprintf(
 					"Could not read %s resource statistics for stack %q on node %q: %s",
 					a.config.Global.Engine,
 					name,
 					a.config.Global.NodeID,
-					statsFailureCause(err),
+					detail,
 				),
 			)
-			sampler.err = fault(code, "stack statistics unavailable")
+			sampler.err = fault(code, protocol.StatsUnavailable)
 			return
 		default:
 			if nil == containers {

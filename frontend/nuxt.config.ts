@@ -9,6 +9,11 @@ import { apiProxyTarget } from './api-proxy'
 import { readChangelog } from './scripts/changelog'
 
 const apiUrl = process.env.NUXT_API_URL
+const repository = URL.parse(process.env.DCOMPOSE_BUILD_REPO_URL ?? '')
+const repoUrl =
+  repository && ['https:', 'http:'].includes(repository.protocol)
+    ? `${repository.origin}${repository.pathname}`.replace(/\/+$/, '')
+    : 'https://github.com/arabcoders/dcompose'
 let devServer: Server | undefined
 
 export default defineNuxtConfig({
@@ -27,6 +32,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       domain: '',
+      repoUrl,
       version: 'dev',
       commitSha: 'unknown',
       buildDate: 'unknown',
@@ -41,12 +47,25 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1.0, viewport-fit=cover' },
         { name: 'theme-color', content: '#000000' },
       ],
-      link: [{ rel: 'icon', type: 'image/png', href: '/favicon.png' }],
+      link: [
+        { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ],
     },
     pageTransition: { name: 'page', mode: 'out-in' },
   },
   css: ['~/assets/css/tailwind.css'],
-  modules: ['@nuxt/ui', '@pinia/nuxt', '@nuxt/eslint'],
+  modules: [
+    './modules/themes/module',
+    '@nuxt/ui',
+    '@pinia/nuxt',
+    '@nuxt/eslint',
+    (_, nuxt) => {
+      nuxt.options.app.head.meta ??= []
+      nuxt.options.app.head.meta.push({ name: 'dcompose-build', content: nuxt.options.buildId })
+    },
+  ],
   hooks: {
     'nitro:config'(config) {
       if (config.dev) {
@@ -102,7 +121,7 @@ export default defineNuxtConfig({
   telemetry: false,
   compatibilityDate: '2025-08-04',
   experimental: {
-    checkOutdatedBuildInterval: 1000 * 60 * 60,
+    checkOutdatedBuildInterval: false,
     defaults: { nuxtLink: { prefetchOn: { interaction: true, visibility: false } } },
   },
   typescript: { typeCheck: true },

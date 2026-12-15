@@ -56,6 +56,8 @@ type Error struct {
 	// Message is safe to expose in API responses. Cause holds internal diagnostics.
 	Message string
 	Cause   error
+	// Operation identifies the failed step without command arguments or output.
+	Operation string
 }
 
 func (e *Error) Error() string {
@@ -75,6 +77,7 @@ type Service struct {
 	State         string        `json:"state"`
 	Health        string        `json:"health"`
 	ExitCode      *int          `json:"exit_code,omitempty"`
+	OneShot       bool          `json:"-"`
 	Status        string        `json:"status,omitempty"`
 	CreatedAt     string        `json:"created_at,omitempty"`
 	StartedAt     string        `json:"started_at,omitempty"`
@@ -180,7 +183,7 @@ type Driver interface {
 	Stats(context.Context, Stack) ([]ContainerStats, error)
 	Services(context.Context, Stack) ([]string, error)
 	ImageRefs(context.Context, Stack) (map[string]bool, error)
-	ImageChanged(context.Context, Service) (bool, error)
+	ImageChange(context.Context, Service) (previous, current string, err error)
 	Action(Stack, string, string) Command
 	Logs(Stack) Command
 	// ContainerLogs resolves an exact container name inside the stack and

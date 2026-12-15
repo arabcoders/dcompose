@@ -6,6 +6,9 @@ import UFormField from '@nuxt/ui/components/FormField.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
+import AgentVersion from '~/components/AgentVersion.vue'
+import AppearancePicker from '~/components/AppearancePicker.vue'
+import KadoPose from '~/components/KadoPose.vue'
 import RegistrySettings from '~/components/RegistrySettings.vue'
 import { useAuthStore } from '~/store/auth'
 import { useRealtimeStore } from '~/store/realtime'
@@ -14,6 +17,7 @@ import type {
   DisconnectNodeResponse,
   NodeConnectionRequest,
   NodeConnectionTest,
+  NodeHealth,
   PairNodeRequest,
   SettingsNode,
   SettingsResponse,
@@ -61,6 +65,18 @@ const emptyNode = (): NodeConnectionRequest => ({
 const node = ref<NodeConnectionRequest>(emptyNode())
 const nodePaused = computed(() =>
   settings.value?.nodes.some((existing) => editingId.value === existing.id && existing.paused),
+)
+const agentHealth = computed(() => {
+  const health = new Map<string, NodeHealth>()
+  for (const entry of workspace.nodes) {
+    if ('connected' === entry.connection && entry.health?.version) {
+      health.set(entry.id, entry.health)
+    }
+  }
+  return health
+})
+const editingAgentHealth = computed(() =>
+  null === editingId.value ? undefined : agentHealth.value.get(editingId.value),
 )
 const controller = new AbortController()
 const busy = computed(() => loading.value || saving.value || testing.value || registryBusy.value)
@@ -325,7 +341,7 @@ watch(
   () => [props.open, props.section] as const,
   ([open, section]) => {
     if (open) {
-      if ('registries' !== section) {
+      if ('nodes' === section || 'account' === section) {
         void load()
       }
       return
@@ -352,7 +368,19 @@ onBeforeUnmount(() => {
     @close="emit('update:open', false)"
   />
   <UModal
-    v-if="'registries' !== section"
+    v-if="'appearance' === section"
+    :open="open"
+    title="Appearance"
+    :ui="{ content: 'sm:max-w-sm' }"
+    @update:open="(value: boolean) => emit('update:open', value)"
+  >
+    <template #body>
+      <KadoPose pose="happy" face class="mx-auto mb-3 size-20" />
+      <AppearancePicker />
+    </template>
+  </UModal>
+  <UModal
+    v-else-if="'registries' !== section"
     :open="open"
     :title="modalTitle"
     :dismissible="!busy"
@@ -379,6 +407,10 @@ onBeforeUnmount(() => {
                     {{ existing.name }}
                   </p>
                   <p class="mt-1 break-all text-xs text-muted">{{ existing.url }}</p>
+                  <p v-if="agentHealth.has(existing.id)" class="mt-1 text-xs text-muted">
+                    Agent
+                    <AgentVersion :health="agentHealth.get(existing.id)" />
+                  </p>
                   <p v-if="existing.paused" class="mt-1 text-xs text-muted">Paused</p>
                 </div>
               </div>
@@ -510,6 +542,10 @@ onBeforeUnmount(() => {
     </template>
     <template v-else #body>
       <form id="settings-node" ref="nodeForm" class="space-y-4" @submit.prevent="saveNode">
+        <dl v-if="editingAgentHealth" class="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <dt class="text-muted">Agent version</dt>
+          <dd class="min-w-0"><AgentVersion :health="editingAgentHealth" /></dd>
+        </dl>
         <UFormField
           label="Name"
           name="name"
@@ -629,7 +665,9 @@ onBeforeUnmount(() => {
           color="success"
           title="Connection successful"
           :description="`Node version: ${testResult.version}`"
-        />
+        >
+          <template #leading><KadoPose pose="success" face class="size-10" /></template>
+        </UAlert>
       </form>
     </template>
     <template v-if="!showNode && !removingNode" #footer>

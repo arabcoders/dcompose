@@ -144,7 +144,11 @@ func TestProxyCancel(t *testing.T) {
 		return nil, r.Context().Err()
 	})}
 	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/nodes/home/info", nil)
-	s.proxy(httptest.NewRecorder(), request, "home/info")
+	request.AddCookie(testSession(t, s))
+	s.ServeHTTP(httptest.NewRecorder(), request)
+	if context.Canceled != ctx.Err() {
+		t.Fatal("request did not reach the node transport")
+	}
 	select {
 	case line := <-output.lines:
 		t.Fatal("canceled proxy request logged:", string(line))

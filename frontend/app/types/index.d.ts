@@ -1,3 +1,38 @@
+export interface ComposeBindMount {
+  type: 'bind'
+  source: string
+  target: string
+  read_only?: boolean
+  bind: { create_host_path: false }
+}
+
+export interface ComposeVolumeMount {
+  type: 'volume'
+  source?: string
+  target: string
+  read_only?: boolean
+  volume?: { nocopy: true }
+}
+
+export interface ComposeRunService {
+  image: string
+  container_name?: string
+  ports?: Array<string>
+  environment?: Array<string>
+  env_file?: Array<{ path: string; format: 'raw' }>
+  devices?: Array<string>
+  cap_add?: Array<string>
+  cap_drop?: Array<string>
+  volumes?: Array<string | ComposeBindMount | ComposeVolumeMount>
+  networks?: Array<string>
+  network_mode?: string
+  restart?: string
+  entrypoint?: Array<string>
+  command?: Array<string>
+  stdin_open?: boolean
+  tty?: boolean
+}
+
 export interface GenericError {
   error: {
     code: number
@@ -164,7 +199,40 @@ export interface SettingsResponse extends AppVersion {
   nodes: Array<SettingsNode>
 }
 
-export type SettingsSection = 'nodes' | 'account' | 'registries'
+export type SettingsSection = 'nodes' | 'account' | 'registries' | 'appearance'
+
+export interface ThemePalette {
+  background: string
+  foreground: string
+  action: string
+  secondary: string
+  info: string
+  success: string
+  warning: string
+  error: string
+  surfaces?: { muted: string; panel: string; selected: string }
+}
+
+export interface Theme {
+  id: string
+  name: string
+  light: ThemePalette
+  dark: ThemePalette
+}
+
+export type KadoPoseName =
+  | 'default'
+  | 'assembling'
+  | 'happy'
+  | 'idle'
+  | 'focused'
+  | 'offline'
+  | 'error'
+  | 'success'
+  | 'updating'
+  | 'dagent-online'
+  | 'dagent-offline'
+  | 'dagent-working'
 
 export interface RegistryCredential {
   id: string
@@ -247,6 +315,9 @@ export interface UpdateNodeOrderRequest {
 export interface NodeHealth {
   status: string
   version: string
+  commit_sha?: string
+  build_date?: string
+  branch?: string
   api_version: number
   os?: string
   arch?: string
@@ -324,7 +395,20 @@ export interface StackSummary {
   status: StackStatus
 }
 
+export interface UpdateRecord {
+  source?: 'manual' | 'automatic'
+  stack: string
+  service: string
+  image: string
+  previous_image_id?: string
+  new_image_id?: string
+  updated_at: string
+  result: 'success' | 'failed'
+  error?: string
+}
+
 export interface WorkspaceNode extends Node {
+  updates?: Array<UpdateRecord>
   stacks: Array<WorkspaceStack>
   error: string
   health: NodeHealth | null

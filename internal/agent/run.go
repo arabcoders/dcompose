@@ -14,6 +14,13 @@ import (
 
 var version = "dev"
 
+// The release build sets these values alongside the frontend metadata.
+var (
+	commitSHA   string
+	buildDate   string
+	buildBranch string
+)
+
 // GenerateCert writes a new TLS key/certificate pair without overwriting files.
 func GenerateCert(dir string) (string, error) { return generateCert(dir) }
 
