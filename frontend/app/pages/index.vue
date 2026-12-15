@@ -49,6 +49,13 @@ onMounted(() => {
 })
 
 const enabledNodes = computed(() => nodes.value.filter((node) => !node.paused))
+const updateLimit = ref(5)
+const recentUpdates = computed(() =>
+  enabledNodes.value
+    .flatMap((node) => (node.updates ?? []).map((update) => ({ node, update })))
+    .sort((a, b) => Date.parse(b.update.updated_at) - Date.parse(a.update.updated_at)),
+)
+const shortImageId = (id: string) => id.replace(/^sha256:/, '').slice(0, 12)
 const reportingNodes = computed(() =>
   enabledNodes.value.filter((node) => 'connected' === node.connection),
 )
@@ -641,6 +648,92 @@ useHead({ title: 'Overview' })
         </ul>
       </section>
     </div>
+
+    <section
+      v-if="recentUpdates.length"
+      class="app-card overflow-hidden"
+      aria-labelledby="recent-updates-heading"
+    >
+      <div class="flex items-center gap-2 border-b border-default px-4" :class="rowPadding">
+        <UIcon name="i-lucide-history" class="size-4 text-primary" />
+        <h2 id="recent-updates-heading" class="text-sm font-semibold text-highlighted">
+          Recent updates
+        </h2>
+      </div>
+      <ul class="divide-y divide-default">
+        <li
+          v-for="{ node, update } in recentUpdates.slice(0, updateLimit)"
+          :key="`${node.id}/${update.stack}/${update.service}/${update.updated_at}`"
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 px-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+          :class="rowPadding"
+        >
+          <time
+            :datetime="update.updated_at"
+            class="col-span-2 text-xs text-muted tabular-nums sm:col-span-1 sm:pt-1"
+            >{{ formatLogDate(update.updated_at, 'detail') }}</time
+          >
+          <div class="min-w-0 space-y-1 wrap-anywhere">
+            <NuxtLink
+              :to="`/stacks/${encodeURIComponent(node.id)}/${encodeURIComponent(update.stack)}`"
+              class="text-sm font-medium text-highlighted hover:text-primary"
+              >{{ [node.name, update.stack, update.service].filter(Boolean).join(' / ') }}</NuxtLink
+            >
+            <div
+              v-if="update.image || update.previous_image_id || update.new_image_id"
+              class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted"
+            >
+              <span v-if="update.image" class="font-mono">{{ update.image }}</span>
+              <span v-if="update.previous_image_id || update.new_image_id">
+                Image ID
+                <code v-if="update.previous_image_id">{{
+                  shortImageId(update.previous_image_id)
+                }}</code>
+                <span v-if="update.previous_image_id && update.new_image_id"> → </span>
+                <code v-if="update.new_image_id">{{ shortImageId(update.new_image_id) }}</code>
+              </span>
+            </div>
+            <p v-if="update.error" class="text-xs text-error">{{ update.error }}</p>
+          </div>
+          <div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+            <span class="text-xs text-muted" :data-update-source="update.source ?? 'automatic'">
+              {{ 'manual' === update.source ? 'Manual' : 'Automatic' }}
+            </span>
+            <UBadge
+              size="sm"
+              variant="subtle"
+              :color="'success' === update.result ? 'success' : 'error'"
+              :icon="
+                'success' === update.result ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'
+              "
+              >{{ 'success' === update.result ? 'Updated' : 'Failed' }}</UBadge
+            >
+          </div>
+        </li>
+      </ul>
+      <div
+        v-if="5 < recentUpdates.length"
+        class="flex justify-center gap-2 border-t border-default p-2"
+      >
+        <UButton
+          v-if="updateLimit < recentUpdates.length"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          icon="i-lucide-chevron-down"
+          @click="updateLimit += 10"
+          >Show more</UButton
+        >
+        <UButton
+          v-if="5 < updateLimit"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          icon="i-lucide-chevron-up"
+          @click="updateLimit = 5"
+          >Show less</UButton
+        >
+      </div>
+    </section>
 
     <section
       v-if="recentLogs.length || logsError"

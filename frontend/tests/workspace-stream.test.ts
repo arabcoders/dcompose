@@ -120,6 +120,51 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
+test('update history', async () => {
+  const workspace = useWorkspaceStore()
+  await workspace.load()
+  const socket = TestSocket.instances[0]!
+  socket.open()
+  const update = {
+    source: 'automatic',
+    stack: 'app',
+    service: 'web',
+    image: 'example',
+    result: 'success',
+    updated_at: '2026-01-01T00:00:00Z',
+  }
+  const fetchUpdates = mock(async (path: string | URL | Request) => {
+    expect(String(path)).toBe('/api/nodes/n/updates')
+    return Response.json({ updates: [update] })
+  })
+  globalThis.fetch = Object.assign(fetchUpdates, { preconnect: originalFetch.preconnect })
+  const state = (state: string) =>
+    socket.message({ type: 'event', event: 'node.state', payload: { node: 'n', state } })
+  const action = (action: string, phase: string) =>
+    socket.message({
+      type: 'event',
+      event: 'stack.action',
+      payload: { node: 'n', name: 'app', action, phase },
+    })
+  state('connected')
+  state('connected')
+  action('restart', 'exit')
+  action('update', 'start')
+  await flush()
+  expect(workspace.nodes[0]?.updates).toEqual([update])
+  expect(fetchUpdates).toHaveBeenCalledTimes(1)
+
+  update.result = 'failed'
+  update.source = 'manual'
+  action('update', 'exit')
+  await flush()
+  expect(workspace.nodes[0]?.updates).toEqual([update])
+  state('unavailable')
+  state('connected')
+  await flush()
+  expect(fetchUpdates).toHaveBeenCalledTimes(3)
+})
+
 test('update checks', async () => {
   const workspace = useWorkspaceStore()
   workspace.nodes = ['Kitchen', 'Garage', 'Maintenance'].map((name, index) => ({

@@ -13,6 +13,7 @@ import type {
   StackAction,
   StackFilter,
   UpdateNodeOrderRequest,
+  UpdateRecord,
   WorkspaceNode,
 } from '~/types'
 import { notification, parse_api_response, request } from '~/utils'
@@ -73,6 +74,34 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }, delay)
   }
 
+  const updateRequests = new Map<string, AbortController>()
+  const loadUpdates = async (node: WorkspaceNode) => {
+    updateRequests.get(node.id)?.abort()
+    const current = new AbortController()
+    updateRequests.set(node.id, current)
+    try {
+      const response = await request(`/api/nodes/${encodeURIComponent(node.id)}/updates`, {
+        signal: current.signal,
+      })
+      const json = await parse_api_response<{ updates: Array<UpdateRecord> }>(response)
+      if (!response.ok || 'error' in json) {
+        throw new Error('error' in json ? json.error.message : response.statusText)
+      }
+      const target = nodes.value.find((item) => node.id === item.id)
+      if (!current.signal.aborted && target && !target.paused) {
+        target.updates = json.updates
+      }
+    } catch (cause) {
+      if (!current.signal.aborted) {
+        notification('error', `Could not load update history for ${node.name}`, String(cause))
+      }
+    } finally {
+      if (!current.signal.aborted) {
+        updateRequests.delete(node.id)
+      }
+    }
+  }
+
   const workspaceStream = useWorkspaceStream(
     (message) => {
       const event = parseWorkspaceEvent(message.event, message.data)
@@ -86,6 +115,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const node = nodes.value.find((node) => event.node === node.id)
       if ('stack.action' === event.event || 'stack.output' === event.event) {
         if ('stack.action' === event.event) {
+          if (
+            'update' === event.action &&
+            'exit' === event.phase &&
+            'connected' === node?.connection
+          ) {
+            void loadUpdates(node)
+          }
           const stack = node?.stacks.find((stack) => event.name === stack.name)
           if (stack) {
             stack.busy = 'start' === event.phase
@@ -152,6 +188,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           realtime.forgetStackStats(event.node, event.name)
           break
         case 'node.state':
+          if ('connected' === event.state && 'connected' !== node.connection) {
+            void loadUpdates(node)
+          }
           node.connection = event.state
           node.paused = 'paused' === event.state
           node.error =
@@ -162,6 +201,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             node.loading = false
           }
           if (node.paused) {
+            delete node.updates
             realtime.forgetNodeStackStats(event.node)
             node.stacks = []
             node.health = null
@@ -318,6 +358,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     realtime.stop()
     imageCheckRequests.value = {}
     clearAllNodeInfo()
+    for (const pending of updateRequests.values()) {
+      pending.abort()
+    }
+    updateRequests.clear()
     nodes.value = []
     error.value = ''
     ready.value = false
@@ -390,6 +434,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         return {
           ...node,
           stacks: previous?.stacks ?? [],
+          updates: previous?.updates,
           health: previous?.health ?? null,
           error: '',
           loading: previous?.loading ?? true,

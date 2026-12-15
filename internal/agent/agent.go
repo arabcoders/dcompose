@@ -51,6 +51,7 @@ type agent struct {
 
 	infoMu     sync.Mutex
 	infoFlight *nodeInfoFlight
+	updatesMu  sync.Mutex
 
 	detachedExecutor engine.DetachedOperations
 	selfContainer    *engine.SelfContainer
@@ -223,6 +224,12 @@ func (a *agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if "/channel" == r.URL.Path && http.MethodGet == r.Method {
 		a.channel(w, r)
+		return
+	}
+	if "/updates" == r.URL.Path && http.MethodGet == r.Method {
+		if err := a.listUpdates(w); nil != err {
+			respondError(w, r, err)
+		}
 		return
 	}
 	if "/relays" == r.URL.Path && http.MethodGet == r.Method {

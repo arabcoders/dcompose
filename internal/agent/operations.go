@@ -56,6 +56,7 @@ type operation struct {
 	retainTail  bool
 	output      io.Writer
 	automatic   bool
+	updates     []updateRecord
 	service     string
 	helperName  string
 }
@@ -281,9 +282,11 @@ func (a *agent) startOperation(ctx context.Context, w http.ResponseWriter, name,
 			return
 		}
 		output := &actionOutput{agent: a, name: name}
-		err := a.runAction(action, dir, base, service, output)
+		update := newUpdate(automatic, action, name, service)
+		err := a.runAction(action, dir, base, service, output, update)
 		output.flush()
 		code := exitCode(err)
+		a.recordUpdates(update.complete(code))
 		status, message := "succeeded", ""
 		if nil != err {
 			status = "failed"
@@ -312,6 +315,7 @@ func (a *agent) startOperation(ctx context.Context, w http.ResponseWriter, name,
 }
 
 func (a *agent) finishOperation(op *operation, code int) {
+	a.recordUpdates(op.updates)
 	a.mu.Lock()
 	op.mu.Lock()
 	op.appendOutput(strings.ToValidUTF8(op.pendingUTF8, "\uFFFD"))
@@ -492,10 +496,13 @@ func (a *agent) runOperation(op *operation, dir string, base engine.Stack, servi
 	if nil != op.output {
 		output = op.output
 	}
-	return a.runAction(op.Action, dir, base, service, output)
+	update := newUpdate(op.automatic, op.Action, base.Name, service)
+	err := a.runAction(op.Action, dir, base, service, output, update)
+	op.updates = update.complete(exitCode(err))
+	return err
 }
 
-func (a *agent) runAction(action, dir string, base engine.Stack, service string, output io.Writer) error {
+func (a *agent) runAction(action, dir string, base engine.Stack, service string, output io.Writer, update *updateAttempt) error {
 	if "pull" == action || "update" == action || "deploy" == action {
 		refs := a.stackImageRefs(base.Name, dir)
 		a.invalidateImages(base.Name, refs)
@@ -521,6 +528,7 @@ func (a *agent) runAction(action, dir string, base engine.Stack, service string,
 	case "pull", "down":
 		return run(action, "")
 	case "update":
+		update.Error = "Container lookup"
 		services, err := a.containers(a.ctx, base.Name, dir)
 		if nil != err {
 			return err
@@ -529,30 +537,52 @@ func (a *agent) runAction(action, dir string, base engine.Stack, service string,
 		for _, s := range services {
 			if "running" == s.State && ("" == service || service == s.Service) {
 				running = true
+				if "" != service {
+					update.Image = s.Image
+				}
+				break
 			}
 		}
 		if "" != service && !running {
 			_, _ = output.Write([]byte("The selected service is not running. No containers were started.\n"))
 			return nil
 		}
+		update.Error = "Image pull"
 		if err := run("pull", service); nil != err {
 			return err
 		}
 		if running {
+			update.Error = "Image inspection"
+			changed := make(map[string]bool)
 			for _, s := range services {
-				if "running" != s.State || ("" != service && service != s.Service) {
+				if "running" != s.State || ("" != service && service != s.Service) || changed[s.Service] {
 					continue
 				}
-				changed, err := a.engine.ImageChanged(a.ctx, s)
+				previous, current, err := a.engine.ImageChange(a.ctx, s)
 				if nil != err {
+					// Once recreation is needed, further inspections are only for history.
+					if 0 < len(changed) {
+						continue
+					}
 					return err
 				}
-				if changed {
-					if "" != service {
-						return run("update", service)
-					}
-					return run("start", "")
+				if previous == current {
+					continue
 				}
+				changed[s.Service] = true
+				update.changed = append(update.changed, updateRecord{
+					Stack: base.Name, Source: update.Source, Service: s.Service, Image: s.Image,
+					PreviousImageID: previous, NewImageID: current,
+				})
+				if "" != service {
+					update.Image, update.PreviousImageID, update.NewImageID = s.Image, previous, current
+					update.Error = "Container recreation"
+					return run("update", service)
+				}
+			}
+			if 0 < len(changed) {
+				update.Error = "Container recreation"
+				return run("start", "")
 			}
 			_, _ = output.Write([]byte("Running containers are already up to date. No containers were recreated.\n"))
 			return nil

@@ -81,6 +81,6 @@ case "$action" in
   echo "$action started"
   touch "$FAKE_DIR/started"
   while [ -f "$FAKE_DIR/block" ]; do sleep 0.02; done
-  if [ -f "$FAKE_DIR/fail" ]; then echo 'docker failed' >&2; exit 7; fi
+  if [ -f "$FAKE_DIR/fail" ] || [ -f "$FAKE_DIR/fail-$action" ]; then echo 'docker failed' >&2; exit 7; fi
   echo "$action finished";;
 esac

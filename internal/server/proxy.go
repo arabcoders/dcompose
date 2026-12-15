@@ -231,6 +231,11 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, route string) {
 		return
 	}
 	defer func() { _ = response.Body.Close() }()
+	// Older v1 agents do not expose update history.
+	if "/updates" == path && http.StatusNotFound == response.StatusCode {
+		jsonResponse(w, http.StatusOK, map[string][]json.RawMessage{"updates": {}})
+		return
+	}
 	var payload map[string]json.RawMessage
 	decoder := json.NewDecoder(io.LimitReader(response.Body, 16<<20))
 	if err := decoder.Decode(&payload); nil != err || nil == payload {
@@ -358,6 +363,8 @@ func proxyOperation(method string, parts []string, body []byte) string {
 		return "check node health"
 	case "info":
 		return "load node information"
+	case "updates":
+		return "load update history"
 	case "shells":
 		return fmt.Sprintf("close shell %q", parts[1])
 	case "images":
@@ -420,6 +427,9 @@ func allowedRoute(method string, p []string) (statusOnly bool, safeMessage strin
 		case "info":
 			valid = "GET" == method
 			safeMessage = "Could not load node information. Try again."
+		case "updates":
+			valid = "GET" == method
+			safeMessage = "Could not load update history. Try again."
 		}
 		return
 	}

@@ -282,6 +282,32 @@ func TestFiltering(t *testing.T) {
 	}
 }
 
+func TestNodeUpdates(t *testing.T) {
+	const history = `{"updates":[{"stack":"demo","service":"api","source":"manual","result":"success","updated_at":"2026-01-02T03:04:05Z"}]}`
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{200, history, history},
+		{404, `{"error":"unknown route"}`, `{"updates":[]}`},
+	} {
+		up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if http.MethodGet != r.Method || "/updates" != r.URL.Path {
+				t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			}
+			w.WriteHeader(tc.status)
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		s := testServer(t, up)
+		w := perform(t, s, http.MethodGet, "/api/nodes/home/updates", "")
+		up.Close()
+		if http.StatusOK != w.Code || tc.want != strings.TrimSpace(w.Body.String()) {
+			t.Fatalf("agent status %d: %d %s", tc.status, w.Code, w.Body)
+		}
+	}
+}
+
 func TestNodeInfo(t *testing.T) {
 	info := readFixture(t, "node-info.json")
 	var requests atomic.Int32

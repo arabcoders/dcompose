@@ -395,7 +395,20 @@ export interface StackSummary {
   status: StackStatus
 }
 
+export interface UpdateRecord {
+  source?: 'manual' | 'automatic'
+  stack: string
+  service: string
+  image: string
+  previous_image_id?: string
+  new_image_id?: string
+  updated_at: string
+  result: 'success' | 'failed'
+  error?: string
+}
+
 export interface WorkspaceNode extends Node {
+  updates?: Array<UpdateRecord>
   stacks: Array<WorkspaceStack>
   error: string
   health: NodeHealth | null

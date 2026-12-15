@@ -119,6 +119,14 @@ The global checker only uses logins with background checks enabled in **Settings
 Manual checks, custom timers, pulls and deployments can use any matching login. They prefer logins with background checks off.
 Registry rate limits pause checks for the affected registry or login.
 
+## Where can I see what changed after an update?
+
+The overview shows recent updates including failures. When you update a stack, each service that changed gets 
+its own entry. Open a stack to see the last successful update for each service.
+
+Each node keeps the latest 500 results in `state/updates.json` under its configuration directory. Clearing the logs 
+preserves this history.
+
 ## Why does my stack show Partly running after a job succeeds?
 
 By default, DCompose expects every service to keep running. For a job that runs once, add this label to the service:

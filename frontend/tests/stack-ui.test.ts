@@ -543,7 +543,47 @@ test('overview attention', async () => {
   expect(count('i-lucide-triangle-alert')).toBe(1)
   expect(count('i-lucide-server')).toBe('1 / 1')
   expect(startLogs).toHaveBeenCalledTimes(1)
-  for (const id of ['updates-heading', 'busy-heading', 'recent-errors-heading']) {
+  item.updates = Array.from({ length: 5 }, (_, i) => ({
+    stack: 'app',
+    service: 'web',
+    image: 'example',
+    result: 'success',
+    updated_at: `2026-01-0${5 - i}T00:00:00Z`,
+  }))
+  item.updates.unshift({
+    stack: 'app',
+    service: '',
+    image: '',
+    source: 'manual',
+    result: 'failed',
+    updated_at: '2026-01-06T00:00:00Z',
+  })
+  await vue.nextTick()
+  const history = () =>
+    flatten(
+      flatten(root).find(
+        (element) => 'recent-updates-heading' === element.props['aria-labelledby'],
+      )!,
+    )
+  expect(history().filter((element) => 'li' === element.type)).toHaveLength(5)
+  expect(
+    history()
+      .map((element) => element.props['data-update-source'])
+      .filter(Boolean),
+  ).toEqual(['manual', 'automatic', 'automatic', 'automatic', 'automatic'])
+  expect(history().find((element) => 'a' === element.type)?.props.to).toBe('/stacks/office/app')
+  const expand = history().find((element) => 'button' === element.type)!.props.onClick as () => void
+  expand()
+  await vue.nextTick()
+  expect(history().filter((element) => 'li' === element.type)).toHaveLength(6)
+  item.updates = []
+  await vue.nextTick()
+  for (const id of [
+    'recent-updates-heading',
+    'updates-heading',
+    'busy-heading',
+    'recent-errors-heading',
+  ]) {
     expect(flatten(root).some((element) => id === element.props['aria-labelledby'])).toBe(false)
   }
 
@@ -2732,6 +2772,7 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
             () =>
               vue.h('stat', [
                 slots.leading?.(),
+                slots.value?.(),
                 slots.default?.(),
                 slots.status?.(),
                 slots.actions?.(),
@@ -2987,6 +3028,29 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     expect(renderedText()).not.toBe(before)
     expect(JSON.stringify(service)).toBe(snapshot)
     expect(flatten(root).find((element) => 'time' === element.type)?.text).toBe(createdText)
+    const success = {
+      stack: 'app',
+      service: 'app',
+      image: 'example',
+      result: 'success',
+      updated_at: '2026-11-02T13:00:00Z',
+    } as const
+    item.updates = [
+      { ...success, result: 'failed', updated_at: '2026-11-03T03:00:00Z' },
+      { ...success, stack: 'other', updated_at: '2026-11-03T02:00:00Z' },
+      { ...success, source: 'manual' },
+      { ...success, updated_at: '2026-11-02T12:00:00Z' },
+    ]
+    await vue.nextTick()
+    expect(
+      flatten(root)
+        .filter((element) => 'time' === element.type)
+        .map((element) => element.props.datetime)
+        .sort(),
+    ).toEqual([service.created_at, success.updated_at].sort())
+    expect(flatten(root).some((element) => 'manual' === element.props['data-update-source'])).toBe(
+      true,
+    )
     expect(replace).toHaveBeenCalledTimes(1)
     expect(replace).toHaveBeenCalledWith({ query: { tab: 'logs' } })
     expect(navigate).not.toHaveBeenCalled()

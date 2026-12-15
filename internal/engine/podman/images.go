@@ -17,34 +17,34 @@ import (
 var imageDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 var imageIDReference = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
 
-// ImageChanged compares the container's image with its local reference after pull.
-func (p *Podman) ImageChanged(ctx context.Context, s engine.Service) (bool, error) {
+// ImageChange returns the container image ID and the local image ID after pull.
+func (p *Podman) ImageChange(ctx context.Context, s engine.Service) (previous, current string, err error) {
 	data, stderr, err := p.run(
 		ctx,
 		p.command("", "container", "inspect", "--format", `{"id":{{json .Image}},"ref":{{json .ImageName}}}`, s.Name),
 	)
 	if nil != err {
-		return false, fmt.Errorf("inspect container image %s: %w: %s", s.Name, err, stderr)
+		return "", "", fmt.Errorf("inspect container image %s: %w: %s", s.Name, err, stderr)
 	}
 	var container struct {
 		ID  string `json:"id"`
 		Ref string `json:"ref"`
 	}
 	if err := json.Unmarshal(data, &container); nil != err {
-		return false, fmt.Errorf("parse container image %s: %w", s.Name, err)
+		return "", "", fmt.Errorf("parse container image %s: %w", s.Name, err)
 	}
 	if "" == container.ID || "" == container.Ref {
-		return false, fmt.Errorf("container %s is missing its image ID or reference", s.Name)
+		return "", "", fmt.Errorf("container %s is missing its image ID or reference", s.Name)
 	}
 	data, stderr, err = p.run(ctx, p.command("", "image", "inspect", "--format", "{{.Id}}", container.Ref))
 	if nil != err {
-		return false, fmt.Errorf("inspect pulled image %s: %w: %s", container.Ref, err, stderr)
+		return "", "", fmt.Errorf("inspect pulled image %s: %w: %s", container.Ref, err, stderr)
 	}
 	id := strings.TrimSpace(string(data))
 	if "" == id {
-		return false, fmt.Errorf("image %s is missing its ID", container.Ref)
+		return "", "", fmt.Errorf("image %s is missing its ID", container.Ref)
 	}
-	return strings.TrimPrefix(container.ID, "sha256:") != strings.TrimPrefix(id, "sha256:"), nil
+	return strings.TrimPrefix(container.ID, "sha256:"), strings.TrimPrefix(id, "sha256:"), nil
 }
 
 func (p *Podman) InspectImage(ctx context.Context, s engine.Service) engine.ImageTarget {

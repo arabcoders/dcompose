@@ -13,14 +13,15 @@ import (
 	"github.com/arabcoders/dcompose/internal/engine"
 )
 
-func TestImageChanged(t *testing.T) {
+func TestImageChange(t *testing.T) {
 	for _, test := range []struct {
 		name, container, local, fail string
-		changed, failed              bool
+		previous, current            string
+		failed                       bool
 	}{
-		{name: "current", container: `{"id":"old","ref":"quay.io/app:latest"}`, local: "old\n"},
-		{name: "prefix", container: `{"id":"old","ref":"quay.io/app:latest"}`, local: "sha256:old\n"},
-		{name: "changed", container: `{"id":"old","ref":"quay.io/app:latest"}`, local: "new\n", changed: true},
+		{name: "current", container: `{"id":"old","ref":"quay.io/app:latest"}`, local: "old\n", previous: "old", current: "old"},
+		{name: "prefix", container: `{"id":"old","ref":"quay.io/app:latest"}`, local: "sha256:old\n", previous: "old", current: "old"},
+		{name: "changed", container: `{"id":"sha256:old","ref":"quay.io/app:latest"}`, local: "new\n", previous: "old", current: "new"},
 		{name: "container_error", fail: "container", failed: true},
 		{name: "image_error", container: `{"id":"old","ref":"quay.io/app:latest"}`, fail: "image", failed: true},
 		{name: "invalid", container: "invalid", failed: true},
@@ -49,9 +50,9 @@ func TestImageChanged(t *testing.T) {
 				}
 				return []byte(test.local), nil, nil
 			})
-			changed, err := p.ImageChanged(context.Background(), engine.Service{Name: "web", Image: "sha256:old"})
-			if test.changed != changed || test.failed != (nil != err) {
-				t.Fatalf("changed=%t, err=%v", changed, err)
+			previous, current, err := p.ImageChange(context.Background(), engine.Service{Name: "web", Image: "sha256:old"})
+			if test.previous != previous || test.current != current || test.failed != (nil != err) {
+				t.Fatalf("previous=%q, current=%q, err=%v", previous, current, err)
 			}
 		})
 	}

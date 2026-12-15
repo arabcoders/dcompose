@@ -26,7 +26,14 @@ import { useWorkspaceStream } from '~/composables/useWorkspaceStream'
 import { useWorkspaceStore } from '~/store/workspace'
 import { useAuthStore } from '~/store/auth'
 import { useRealtimeStore } from '~/store/realtime'
-import type { Service, Stack, StackAction, StackStatsTotals, StatCardProps } from '~/types'
+import type {
+  Service,
+  Stack,
+  StackAction,
+  StackStatsTotals,
+  StatCardProps,
+  UpdateRecord,
+} from '~/types'
 import { notification, parse_api_response, request } from '~/utils'
 import {
   workspaceErrorMessage,
@@ -216,10 +223,20 @@ const containerIndicator = (service: Service) => {
   }
   return { pose: 'idle', color: 'neutral' } as const
 }
+const lastUpdates = computed(() => {
+  const latest = new Map<string, UpdateRecord>()
+  for (const update of selectedNode.value?.updates ?? []) {
+    if (name.value === update.stack && 'success' === update.result && !latest.has(update.service)) {
+      latest.set(update.service, update)
+    }
+  }
+  return latest
+})
 const servicesWithStats = computed(() =>
   (runtime.value?.services ?? []).map((service) => ({
     ...service,
     indicator: containerIndicator(service),
+    lastUpdate: lastUpdates.value.get(service.service),
     stats: stats.value?.find((item) => service.name === item.name),
   })),
 )
@@ -875,7 +892,20 @@ onBeforeUnmount(() => {
                 </h3>
               </template>
               <template #value>
-                <span class="break-all font-mono text-xs text-muted">{{ service.image }}</span>
+                <div class="space-y-1 text-xs text-muted">
+                  <p class="break-all font-mono">{{ service.image }}</p>
+                  <p
+                    v-if="service.lastUpdate"
+                    :data-update-source="service.lastUpdate.source ?? 'automatic'"
+                  >
+                    {{ 'manual' === service.lastUpdate.source ? 'Manual' : 'Automatic' }} update
+                    <UTooltip :text="service.lastUpdate.updated_at">
+                      <time :datetime="service.lastUpdate.updated_at" tabindex="0">
+                        {{ containerCreatedAt(service.lastUpdate.updated_at, now) }}
+                      </time>
+                    </UTooltip>
+                  </p>
+                </div>
               </template>
               <template #actions>
                 <span

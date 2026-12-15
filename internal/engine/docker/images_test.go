@@ -18,13 +18,14 @@ var testPlatform = engine.ImagePlatform{OS: "linux", Architecture: "amd64"}
 
 func digest(letter string) string { return "sha256:" + strings.Repeat(letter, 64) }
 
-func TestImageChanged(t *testing.T) {
+func TestImageChange(t *testing.T) {
 	for _, test := range []struct {
 		name, container, local, fail string
-		changed, failed              bool
+		previous, current            string
+		failed                       bool
 	}{
-		{name: "current", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:old\n"},
-		{name: "changed", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:new\n", changed: true},
+		{name: "current", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:old\n", previous: "sha256:old", current: "sha256:old"},
+		{name: "changed", container: `{"id":"sha256:old","ref":"nginx:latest"}`, local: "sha256:new\n", previous: "sha256:old", current: "sha256:new"},
 		{name: "container_error", fail: "container", failed: true},
 		{name: "image_error", container: `{"id":"sha256:old","ref":"nginx:latest"}`, fail: "image", failed: true},
 		{name: "invalid", container: "invalid", failed: true},
@@ -53,9 +54,9 @@ func TestImageChanged(t *testing.T) {
 				}
 				return []byte(test.local), nil, nil
 			})
-			changed, err := d.ImageChanged(context.Background(), engine.Service{Name: "web", Image: "sha256:old"})
-			if test.changed != changed || test.failed != (nil != err) {
-				t.Fatalf("changed=%t, err=%v", changed, err)
+			previous, current, err := d.ImageChange(context.Background(), engine.Service{Name: "web", Image: "sha256:old"})
+			if test.previous != previous || test.current != current || test.failed != (nil != err) {
+				t.Fatalf("previous=%q, current=%q, err=%v", previous, current, err)
 			}
 		})
 	}
