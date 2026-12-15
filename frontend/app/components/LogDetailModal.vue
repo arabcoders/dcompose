@@ -22,10 +22,17 @@
           </div>
           <StatCard
             :label="'Date'"
-            :value="relativeTime(log.timestamp)"
+            :value="log.timestamp"
             icon="i-lucide-clock"
-            :tooltip="formatDate(log.timestamp, 'detail')"
-          />
+            :tooltip="formatExactTime(log.timestamp)"
+          >
+            <template #value>
+              <RelativeTime
+                :timestamp="log.timestamp"
+                class="text-sm font-semibold text-highlighted"
+              />
+            </template>
+          </StatCard>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2">
@@ -351,17 +358,12 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import StatCard from '~/components/StatCard.vue'
 import type { JsonLogValue, LogDetailRow, LogEntry, LogFieldRow, LogLevel } from '~/types'
 import { copyText } from '~/utils'
-import {
-  filterLogTextLines,
-  formatLogDate as formatDate,
-  formatLogRelativeTime as relativeTime,
-  getLogLevel,
-  isJsonLogValue,
-  logNodeLabel,
-} from '~/utils/logs'
+import { filterLogTextLines, getLogLevel, isJsonLogValue, logNodeLabel } from '~/utils/logs'
+import { formatExactTime } from '~/utils/time'
 
 const props = withDefaults(defineProps<{ modelValue?: boolean; log?: LogEntry | null }>(), {
   modelValue: false,

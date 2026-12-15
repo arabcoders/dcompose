@@ -17,6 +17,7 @@ import Editor from '~/components/Editor.vue'
 import CreateCopyModal from '~/components/CreateCopyModal.vue'
 import KadoEmpty from '~/components/KadoEmpty.vue'
 import KadoPose from '~/components/KadoPose.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import StatCard from '~/components/StatCard.vue'
 import ContainerShell from '~/components/stacks/ContainerShell.vue'
 import RunCommandImport from '~/components/stacks/RunCommandImport.vue'
@@ -40,12 +41,10 @@ import {
   imageUpdateLabel,
   imageUpdateTooltip,
   stackStatusLabel,
-  containerCreatedAt,
   containerProblem,
   containerUptime,
   parseStackStats,
   aggregateStackStats,
-  stackStatsAge,
 } from '~/utils/stacks'
 
 definePageMeta({ layout: 'workspace' })
@@ -179,9 +178,6 @@ const statsSample = computed(() =>
 )
 const statsFresh = ref(false)
 const stats = computed(() => statsSample.value?.containers ?? null)
-const statsAge = computed(() =>
-  statsSample.value ? stackStatsAge(statsSample.value.receivedAt, now.value) : '',
-)
 const statsStream = useWorkspaceStream((message) => {
   if ('stack.stats' === message.event) {
     realtime.rememberStackStats(node.value, name.value, parseStackStats(message.data).containers)
@@ -189,14 +185,9 @@ const statsStream = useWorkspaceStream((message) => {
   }
 })
 const statsError = statsStream.error
-const statsStale = computed(
-  () =>
-    !!statsSample.value &&
-    (!statsFresh.value || !active.value || !connected.value || !!statsError.value),
-)
-const statsStatus = computed(() =>
-  statsSample.value && statsStale.value
-    ? `Showing unverified stats sample. Updated ${statsAge.value}.`
+const staleStatsTime = computed(() =>
+  statsSample.value && (!statsFresh.value || !active.value || !connected.value || statsError.value)
+    ? new Date(statsSample.value.receivedAt).toISOString()
     : '',
 )
 const startStats = () => {
@@ -835,12 +826,15 @@ onBeforeUnmount(() => {
         {{ statsError }}
       </p>
       <p
-        v-if="statsStatus && !workspace.error && !workspace.streamError"
+        v-if="staleStatsTime && !workspace.error && !workspace.streamError"
         role="status"
         class="flex items-center gap-2 text-sm text-muted"
       >
         <UIcon name="i-lucide-history" class="size-4 shrink-0" />
-        {{ statsStatus }}
+        <span
+          >Showing unverified stats sample. Updated
+          <RelativeTime :timestamp="staleStatsTime" />.</span
+        >
       </p>
       <StackLogs
         v-if="!isNew"
@@ -899,11 +893,7 @@ onBeforeUnmount(() => {
                     :data-update-source="service.lastUpdate.source ?? 'automatic'"
                   >
                     {{ 'manual' === service.lastUpdate.source ? 'Manual' : 'Automatic' }} update
-                    <UTooltip :text="service.lastUpdate.updated_at">
-                      <time :datetime="service.lastUpdate.updated_at" tabindex="0">
-                        {{ containerCreatedAt(service.lastUpdate.updated_at, now) }}
-                      </time>
-                    </UTooltip>
+                    <RelativeTime :timestamp="service.lastUpdate.updated_at" />
                   </p>
                 </div>
               </template>
@@ -914,11 +904,7 @@ onBeforeUnmount(() => {
                 >
                   <UIcon name="i-lucide-calendar" class="size-3.5 shrink-0" />
                   Created
-                  <UTooltip :text="service.created_at">
-                    <time :datetime="service.created_at" tabindex="0">
-                      {{ containerCreatedAt(service.created_at, now) }}
-                    </time>
-                  </UTooltip>
+                  <RelativeTime :timestamp="service.created_at" />
                 </span>
                 <template v-if="!editing">
                   <UButton

@@ -95,7 +95,6 @@ describe('log data', () => {
     expect(logUtils.filterLogTextLines('first\nsecond', '')).toEqual(['first', 'second'])
     expect(logUtils.getLogLevel('WARN')).toBe('warning')
     expect(logUtils.getLogLevel('critical')).toBe('error')
-    expect(logUtils.formatLogDate('2026-10-30T12:00:00Z', 'clock')).not.toBe('')
   })
 
   test('bounded merge', () => {

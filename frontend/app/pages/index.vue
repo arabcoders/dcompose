@@ -13,12 +13,13 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import ClearLogsButton from '~/components/ClearLogsButton.vue'
 import StatCard from '~/components/StatCard.vue'
 import NodeResources from '~/components/NodeResources.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import { useDialog } from '~/composables/useDialog'
 import { useLogs } from '~/composables/useLogs'
 import { useWorkspaceStore } from '~/store/workspace'
 import type { LogEntry, StatCardProps, WorkspaceNode, WorkspaceStack } from '~/types'
 import { containerProblem, imageUpdateTooltip } from '~/utils/stacks'
-import { formatLogDate, getLogLevel, logNodeLabel } from '~/utils/logs'
+import { getLogLevel, logNodeLabel } from '~/utils/logs'
 import { notification } from '~/utils'
 
 definePageMeta({ layout: 'workspace' })
@@ -631,17 +632,13 @@ useHead({ title: 'Overview' })
                 <p v-if="!compact" class="break-all font-mono text-xs text-muted">
                   {{ service.image }}
                 </p>
-                <UTooltip
+                <span
                   v-if="!compact && service.image_update?.checked_at"
-                  :text="formatLogDate(service.image_update.checked_at, 'timestamp')"
+                  class="inline-flex items-center gap-1 text-xs text-muted"
                 >
-                  <span class="inline-flex items-center gap-1 text-xs text-muted" tabindex="0"
-                    ><UIcon name="i-lucide-clock" class="size-3" /><time
-                      :datetime="service.image_update.checked_at"
-                      >{{ formatLogDate(service.image_update.checked_at, 'clock') }}</time
-                    ></span
-                  >
-                </UTooltip>
+                  <UIcon name="i-lucide-clock" class="size-3" />
+                  <RelativeTime :timestamp="service.image_update.checked_at" />
+                </span>
               </div>
             </div>
           </li>
@@ -667,11 +664,10 @@ useHead({ title: 'Overview' })
           class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 px-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
           :class="rowPadding"
         >
-          <time
-            :datetime="update.updated_at"
-            class="col-span-2 text-xs text-muted tabular-nums sm:col-span-1 sm:pt-1"
-            >{{ formatLogDate(update.updated_at, 'detail') }}</time
-          >
+          <RelativeTime
+            :timestamp="update.updated_at"
+            class="col-span-2 justify-self-start text-xs text-muted tabular-nums sm:col-span-1 sm:pt-1"
+          />
           <div class="min-w-0 space-y-1 wrap-anywhere">
             <NuxtLink
               :to="`/stacks/${encodeURIComponent(node.id)}/${encodeURIComponent(update.stack)}`"
@@ -762,9 +758,8 @@ useHead({ title: 'Overview' })
       </UAlert>
       <ul v-if="recentLogs.length" class="divide-y divide-default">
         <li v-for="entry in recentLogs" :key="entry.id" :data-log-id="entry.id">
-          <NuxtLink
-            :to="logsLink(entry)"
-            class="block px-4 hover:bg-elevated"
+          <div
+            class="relative px-4 hover:bg-elevated"
             :class="[rowPadding, compact ? 'space-y-1' : 'space-y-2']"
           >
             <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -790,14 +785,14 @@ useHead({ title: 'Overview' })
               <UBadge icon="i-lucide-server" color="neutral" variant="subtle" size="sm">{{
                 logNodeLabel(entry)
               }}</UBadge>
-              <UTooltip :text="formatLogDate(entry.timestamp, 'timestamp')"
-                ><time :datetime="entry.timestamp" tabindex="0">{{
-                  formatLogDate(entry.timestamp, 'clock')
-                }}</time></UTooltip
-              >
+              <RelativeTime :timestamp="entry.timestamp" class="relative z-10" />
             </div>
-            <p class="whitespace-pre-wrap wrap-break-word text-sm">{{ entry.message }}</p>
-          </NuxtLink>
+            <NuxtLink
+              :to="logsLink(entry)"
+              class="block text-sm whitespace-pre-wrap wrap-break-word after:absolute after:inset-0"
+              >{{ entry.message }}</NuxtLink
+            >
+          </div>
         </li>
       </ul>
       <div v-if="logsTruncated" class="border-t border-default px-4 py-2">

@@ -131,11 +131,10 @@
             <span
               class="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 align-middle md:shrink-0 md:flex-nowrap"
             >
-              <UTooltip :text="formatDate(entry.timestamp, 'detail')">
-                <span class="inline text-[11px] font-semibold text-toned cursor-pointer">{{
-                  formatDate(entry.timestamp, 'clock')
-                }}</span>
-              </UTooltip>
+              <RelativeTime
+                :timestamp="entry.timestamp"
+                class="text-[11px] font-semibold text-toned"
+              />
               <UDropdownMenu
                 :items="logMenuItems(entry)"
                 :content="{ align: 'start' }"
@@ -227,12 +226,12 @@ import ClearLogsButton from '~/components/ClearLogsButton.vue'
 import KadoEmpty from '~/components/KadoEmpty.vue'
 import PageHeader from '~/components/PageHeader.vue'
 import LogDetailModal from '~/components/LogDetailModal.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import { useLogs } from '~/composables/useLogs'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { copyText, notification } from '~/utils'
 import type { LogEntry, LogLevel } from '~/types'
 import {
-  formatLogDate as formatDate,
   getLogLevel,
   logLevels,
   normalizeLogLevels,

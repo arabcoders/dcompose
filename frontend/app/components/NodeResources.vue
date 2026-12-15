@@ -5,10 +5,12 @@ import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import { useWorkspaceStore } from '~/store/workspace'
 import type { NodeResourceStatus, WorkspaceNode } from '~/types'
 import { formatMemoryBytes } from '~/utils/node'
 import { aggregateStackStats, parseStatBytes } from '~/utils/stacks'
+import { formatExactTime } from '~/utils/time'
 
 const props = withDefaults(defineProps<{ node: WorkspaceNode; compact?: boolean }>(), {
   compact: false,
@@ -74,9 +76,7 @@ const status = computed<NodeResourceStatus | null>(() => {
 const totals = computed(() =>
   aggregateStackStats(info.value?.containers ?? [], info.value?.runtime.cpus ?? 1),
 )
-const sampleUpdated = computed(() =>
-  info.value ? new Date(info.value.checked_at).toLocaleString() : '',
-)
+const sampleUpdated = computed(() => (info.value ? formatExactTime(info.value.checked_at) : ''))
 const consumers = computed(() => {
   const sample = info.value
   if (!sample) {
@@ -323,7 +323,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="!compact" class="text-xs text-muted">
           Updated
-          <time :datetime="info.checked_at">{{ sampleUpdated }}</time>
+          <RelativeTime :timestamp="info.checked_at" />
         </p>
       </template>
     </div>

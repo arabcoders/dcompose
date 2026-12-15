@@ -8,6 +8,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import KadoPose from '~/components/KadoPose.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import StatCard from '~/components/StatCard.vue'
 import { useWorkspaceStore } from '~/store/workspace'
 import type { NodeResourceStatus } from '~/types'
@@ -320,7 +321,7 @@ onBeforeUnmount(() => {
         </section>
         <p class="text-xs text-muted">
           Updated
-          <time :datetime="info.checked_at">{{ new Date(info.checked_at).toLocaleString() }}</time>
+          <RelativeTime :timestamp="info.checked_at" />
         </p>
       </template>
     </template>

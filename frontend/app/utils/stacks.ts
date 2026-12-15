@@ -1,5 +1,5 @@
-import { formatTimeAgo } from '@vueuse/core'
 import { formatMemoryBytes } from '~/utils/node'
+import { formatExactTime } from '~/utils/time'
 import type {
   ImageUpdate,
   NodeHealth,
@@ -45,9 +45,7 @@ const imageUpdateReasons: Record<string, string> = {
 export const imageUpdateTooltip = (update: ImageUpdate): string => {
   const reason = update.reason ? imageUpdateReasons[update.reason] : undefined
   const description = reason ?? imageUpdateLabel(update)
-  return update.checked_at
-    ? `${description}\n${new Date(update.checked_at).toLocaleString()}`
-    : description
+  return update.checked_at ? `${description}\n${formatExactTime(update.checked_at)}` : description
 }
 
 export const stackStatusLabel = (status: StackStatus): string =>
@@ -101,13 +99,6 @@ export const containerUptime = (service: Service, now: Date): string | null => {
     }
   }
   return null
-}
-
-export const containerCreatedAt = (value: string, now: Date): string => {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : formatTimeAgo(date, { showSecond: true, rounding: 'floor' }, now)
 }
 
 const stackStatusOrder: Record<StackStatus, number> = {
@@ -164,13 +155,6 @@ export const parseStackStats = (data: string): StackStats => {
     return { containers: value.containers }
   }
   throw new Error("Couldn't read stack resource stats.")
-}
-
-export const stackStatsAge = (receivedAt: number, now: Date): string => {
-  const elapsed = now.getTime() - receivedAt
-  return 1000 > elapsed
-    ? 'just now'
-    : formatTimeAgo(new Date(receivedAt), { showSecond: true, rounding: 'floor' }, now)
 }
 
 export const parseStatBytes = (value: string): number => {

@@ -391,6 +391,7 @@ const loadComponent = async (file: string, dependencies: Record<string, unknown>
     vue,
     '@vueuse/core': { createReusableTemplate, useLocalStorage },
     '~/components/KadoEmpty.vue': { default: stub('empty') },
+    '~/components/RelativeTime.vue': { default: stub('relative-time') },
     '@nuxt/ui/components/Tooltip.vue': { default: stub('tooltip') },
     '~/components/KadoPose.vue': { default: stub('mascot') },
     ...dependencies,
@@ -3012,9 +3013,12 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     service.auto_update = false
     await vue.nextTick()
 
-    const created = flatten(root).find((element) => 'time' === element.type)
-    expect(created?.props.datetime).toBe(service.created_at)
-    const createdText = created?.text
+    const serviceTimes = () =>
+      containerElements()
+        .filter((element) => 'relative-time' === element.type)
+        .map((element) => element.props.timestamp)
+        .sort()
+    expect(serviceTimes()).toEqual([service.created_at])
     const renderedText = () =>
       flatten(root)
         .map((element) => element.text)
@@ -3027,7 +3031,7 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     await vue.nextTick()
     expect(renderedText()).not.toBe(before)
     expect(JSON.stringify(service)).toBe(snapshot)
-    expect(flatten(root).find((element) => 'time' === element.type)?.text).toBe(createdText)
+    expect(serviceTimes()).toEqual([service.created_at])
     const success = {
       stack: 'app',
       service: 'app',
@@ -3042,12 +3046,7 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
       { ...success, updated_at: '2026-11-02T12:00:00Z' },
     ]
     await vue.nextTick()
-    expect(
-      flatten(root)
-        .filter((element) => 'time' === element.type)
-        .map((element) => element.props.datetime)
-        .sort(),
-    ).toEqual([service.created_at, success.updated_at].sort())
+    expect(serviceTimes()).toEqual([service.created_at, success.updated_at].sort())
     expect(flatten(root).some((element) => 'manual' === element.props['data-update-source'])).toBe(
       true,
     )

@@ -12,6 +12,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import KadoPose from '~/components/KadoPose.vue'
 import PageHeader from '~/components/PageHeader.vue'
+import RelativeTime from '~/components/RelativeTime.vue'
 import type { Changelog } from '~/types'
 import { parse_api_response } from '~/utils'
 import { loadChangelog } from '~/utils/changelog'
@@ -30,7 +31,6 @@ const search = ref('')
 const query = computed(() => search.value.trim().toLowerCase())
 const latestOnly = useStorage('changelog_latest_only', true)
 const openReleases = ref(new Set<string>())
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 
 const visible = computed(() => {
   const releases = latestOnly.value ? history.value.slice(0, latestLimit) : history.value
@@ -81,11 +81,6 @@ function toggleRelease(tag: string) {
   } else {
     openReleases.value.add(tag)
   }
-}
-
-function formatDate(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date)
 }
 
 async function readHistory(url: string, signal: AbortSignal): Promise<unknown> {
@@ -206,24 +201,22 @@ onBeforeUnmount(() => lifecycle.abort())
           :aria-labelledby="`changelog-release-${index}`"
           class="py-5"
         >
-          <h2>
-            <button
-              :id="`changelog-release-${index}`"
-              type="button"
-              :aria-expanded="openReleases.has(tag)"
-              :aria-controls="`changelog-commits-${index}`"
-              class="group flex w-full items-start gap-3 rounded-sm text-start focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-              @click="toggleRelease(tag)"
-            >
-              <UIcon
-                name="i-lucide-chevron-right"
-                class="mt-0.5 size-5 shrink-0 text-muted motion-safe:transition-transform"
-                :class="{ 'rotate-90': openReleases.has(tag) }"
-                aria-hidden="true"
-              />
-              <span
-                class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-2"
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <h2 class="min-w-0 flex-auto">
+              <button
+                :id="`changelog-release-${index}`"
+                type="button"
+                :aria-expanded="openReleases.has(tag)"
+                :aria-controls="`changelog-commits-${index}`"
+                class="group flex w-full items-start gap-3 rounded-sm text-start focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                @click="toggleRelease(tag)"
               >
+                <UIcon
+                  name="i-lucide-chevron-right"
+                  class="mt-0.5 size-5 shrink-0 text-muted motion-safe:transition-transform"
+                  :class="{ 'rotate-90': openReleases.has(tag) }"
+                  aria-hidden="true"
+                />
                 <span class="flex min-w-0 flex-wrap items-center gap-2">
                   <span
                     class="font-mono text-base font-semibold wrap-anywhere text-highlighted group-hover:text-primary"
@@ -240,17 +233,18 @@ onBeforeUnmount(() => lifecycle.abort())
                     Installed
                   </UBadge>
                 </span>
-                <span class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-toned">
-                  <time v-if="latestDate" :datetime="latestDate">
-                    <span class="sr-only">Last change: </span>{{ formatDate(latestDate) }}
-                  </time>
-                  <span class="tabular-nums">
-                    {{ commits.length }} {{ 1 === commits.length ? 'commit' : 'commits' }}
-                  </span>
-                </span>
+              </button>
+            </h2>
+            <span class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-toned">
+              <span v-if="latestDate">
+                <span class="sr-only">Last change: </span>
+                <RelativeTime :timestamp="latestDate" />
               </span>
-            </button>
-          </h2>
+              <span class="tabular-nums">
+                {{ commits.length }} {{ 1 === commits.length ? 'commit' : 'commits' }}
+              </span>
+            </span>
+          </div>
 
           <div
             :id="`changelog-commits-${index}`"
@@ -268,7 +262,7 @@ onBeforeUnmount(() => lifecycle.abort())
                   {{ subject }}
                 </a>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-toned">
-                  <time :datetime="date">{{ formatDate(date) }}</time>
+                  <RelativeTime :timestamp="date" />
                   <UTooltip :text="sha">
                     <a
                       :href="`${projectUrl}/commit/${sha}`"
