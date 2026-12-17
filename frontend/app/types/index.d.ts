@@ -556,7 +556,7 @@ export interface ShellSession {
   id: string
   stack: string
   container: string
-  shell: 'sh' | 'bash' | 'ash' | 'dash'
+  shell: 'sh' | 'bash' | 'ash' | 'dash' | 'busybox'
 }
 
 export type ShellClientMessage =

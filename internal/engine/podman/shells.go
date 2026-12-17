@@ -13,10 +13,7 @@ import (
 
 // The marker is inherited by shell jobs. Readiness prevents cleanup from
 // racing ahead of Podman starting the marked exec.
-const shellBootstrap = `if [ ! -r /proc/self/environ ] || ! command -v tr >/dev/null || ! command -v "$1" >/dev/null; then
- echo 'Shell requires Linux /proc, sh, tr and the selected shell' >&2; exit 125
-fi
-printf '\036%s\037\n' "$DCOMPOSE_SHELL_ID"
+const shellBootstrap = `printf '\036%s\037\n' "$DCOMPOSE_SHELL_ID"
 exec "$1" -i`
 
 // Attach disconnect does not terminate the container-side exec. Match complete
@@ -98,22 +95,22 @@ func (p *Podman) ResolveContainer(ctx context.Context, s engine.Stack, reference
 	return c.ID, nil
 }
 
+func (p *Podman) CheckShell(ctx context.Context, container, shell string) error {
+	return engine.CheckShell(ctx, p.run, p.command, container, shell)
+}
+
+func (p *Podman) InstallBusyBox(ctx context.Context, container, id, source string) error {
+	return engine.InstallBusyBox(ctx, p.run, p.command, container, id, source)
+}
+
 func (p *Podman) Shell(container, shell, id string) engine.Command {
+	if "busybox" == shell {
+		return engine.BusyBoxShell(p.command, container, id, "DCOMPOSE_SHELL_ID")
+	}
 	return p.command("", "exec", "-it", "--detach-keys=", "--env", "DCOMPOSE_SHELL_ID="+id,
 		"--env", "TERM=xterm-256color", container, "sh", "-c", shellBootstrap, "dcompose-shell", shell)
 }
 
-func (p *Podman) CleanupShell(ctx context.Context, container, id string) error {
-	// Do not retain/log environment, terminal contents, or cleanup diagnostics.
-	_, _, err := p.run(ctx, p.command("", "exec", "--user", "0", container, "sh", "-c", shellCleanup, "dcompose-cleanup", id))
-	if nil == err {
-		return nil
-	}
-	// A stopped/removed container cannot retain exec processes. Distinguish it
-	// from an unavailable engine without parsing human error messages.
-	running, _, probeErr := p.run(ctx, p.command("", "ps", "--quiet", "--no-trunc", "--filter", "id="+container))
-	if nil == probeErr && "" == strings.TrimSpace(string(running)) {
-		return nil
-	}
-	return err
+func (p *Podman) CleanupShell(ctx context.Context, container, shell, id string) error {
+	return engine.CleanupShell(ctx, p.run, p.command, container, shell, id, shellCleanup)
 }

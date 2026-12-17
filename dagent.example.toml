@@ -28,6 +28,8 @@ listen = "0.0.0.0:9077"
 # with stacks_dir = "/backup/docker/compose" under [global] in config/dagent/agent.toml.
 stacks_dir = "/opt/stacks"
 
+# busybox_path = "/bin/busybox.static" # Static BusyBox for temporary shells.
+
 # By default, only services with io.dcompose.oneshot="true" can exit successfully
 # without making a running stack appear partly running. Set true for all services on this node.
 ignore_successful_exits = false

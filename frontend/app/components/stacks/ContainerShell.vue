@@ -20,7 +20,7 @@ const open = ref(true)
 const controls = ref<HTMLElement | null>(null)
 const fullscreenTarget = computed(() => controls.value?.closest<HTMLElement>('[role="dialog"]'))
 const { isFullscreen: fullscreen, toggle } = useFullscreen(fullscreenTarget, { autoExit: true })
-const shell = useStorage<ShellSession['shell']>('shell_command', 'sh')
+const shell = useStorage<Exclude<ShellSession['shell'], 'busybox'>>('shell_command', 'sh')
 const shellOptions = [
   { label: 'sh', value: 'sh' },
   { label: 'bash', value: 'bash' },
@@ -32,6 +32,7 @@ const operation = ref<TerminalSnapshot | null>(null)
 const creating = ref(false)
 const closing = ref(false)
 const error = ref('')
+const offerTemporary = ref(false)
 const output = ref<InstanceType<typeof OutputTerminal> | null>(null)
 const size = ref({ cols: 120, rows: 30 })
 const base = `/api/nodes/${encodeURIComponent(props.node)}`
@@ -211,14 +212,17 @@ const attach = (id: string) => {
   )
 }
 
-const connect = async () => {
+const connect = async (temporary = false) => {
   if (disposed || creating.value || closing.value || running.value) {
     return
   }
   error.value = ''
+  offerTemporary.value = false
   stopSocket()
   creating.value = true
-  const failure = `Couldn't open ${shell.value}. Make sure it's installed in the container.`
+  const native = shellOptions.find((option) => option.value === shell.value)?.value ?? 'sh'
+  const command = temporary ? 'busybox' : native
+  const failure = `Couldn't open ${temporary ? 'the temporary shell' : native}. Try again.`
   try {
     if (session.value) {
       await deleteShell(session.value.id)
@@ -231,9 +235,15 @@ const connect = async () => {
     output.value?.reset()
     const response = await request(`${base}/stacks/${encodeURIComponent(props.stack)}/shells`, {
       method: 'POST',
-      body: JSON.stringify({ container: props.container, shell: shell.value, ...size.value }),
+      body: JSON.stringify({ container: props.container, shell: command, ...size.value }),
     })
     const json = await parse_api_response<ShellSession>(response)
+    if (422 === response.status && 'error' in json) {
+      stopSocket()
+      offerTemporary.value = true
+      error.value = json.error.message
+      return
+    }
     if ('error' in json || !response.ok) {
       throw new Error(
         workspaceErrorMessage(
@@ -295,7 +305,7 @@ watch(open, (value) => {
     emit('close')
   }
 })
-onMounted(connect)
+onMounted(() => connect())
 onBeforeUnmount(dispose)
 </script>
 
@@ -334,7 +344,11 @@ onBeforeUnmount(dispose)
           creating ? 'Connecting' : running ? 'Running' : 'Disconnected'
         }}</UBadge>
         <div class="flex items-center gap-2">
+          <UBadge v-if="running && 'busybox' === session?.shell" color="neutral">
+            Temporary BusyBox
+          </UBadge>
           <USelect
+            v-else
             v-model="shell"
             :items="shellOptions"
             icon="i-lucide-terminal"
@@ -360,12 +374,16 @@ onBeforeUnmount(dispose)
             icon="i-lucide-plug-zap"
             :loading="creating"
             :disabled="closing"
-            @click="connect"
+            @click="connect()"
             >Connect</UButton
           >
         </div>
       </div>
       <UAlert v-if="error" color="error" variant="soft" :title="error" class="mx-3 mt-3 shrink-0" />
+      <div v-if="offerTemporary" class="mx-3 mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <span>Copies BusyBox into this container and removes it when the session ends.</span>
+        <UButton size="sm" @click="connect(true)">Open temporary shell</UButton>
+      </div>
       <div
         class="m-3 min-h-0 overflow-hidden rounded-md border-2 border-accented"
         :class="fullscreen ? 'flex-1' : 'h-[min(60dvh,36rem)]'"

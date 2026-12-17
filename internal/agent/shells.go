@@ -29,6 +29,7 @@ type shellSession struct {
 	resizePTY    *os.File
 	lastActivity time.Time
 	closing      bool
+	startupErr   error
 	cleanupErr   error
 	cleanupMu    sync.Mutex
 	closeOnce    sync.Once
@@ -78,9 +79,9 @@ func (a *agent) createShell(w http.ResponseWriter, r *http.Request, stack string
 		return err
 	}
 	if nil == input.Shell || nil == input.Cols || nil == input.Rows ||
-		("sh" != *input.Shell && "bash" != *input.Shell && "ash" != *input.Shell && "dash" != *input.Shell) ||
+		("sh" != *input.Shell && "bash" != *input.Shell && "ash" != *input.Shell && "dash" != *input.Shell && "busybox" != *input.Shell) ||
 		!shellSize(*input.Cols, *input.Rows) {
-		return fault(400, "shell must be sh, bash, ash or dash. The cols and rows values must each be between 1 and 500")
+		return fault(400, "shell must be sh, bash, ash, dash or busybox. The cols and rows values must each be between 1 and 500")
 	}
 	container, err := a.resolveShellContainer(ctx, stack, input.Container)
 	if nil != err {
@@ -158,7 +159,7 @@ func (a *agent) createShell(w http.ResponseWriter, r *http.Request, stack string
 	a.shells[id] = s
 	a.work.Add(1)
 	a.mu.Unlock()
-	go a.runShell(s, *input.Cols, *input.Rows)
+	go a.runShell(ctx, s, *input.Cols, *input.Rows)
 	select {
 	case <-s.ready:
 		slog.Debug(
@@ -182,9 +183,18 @@ func (a *agent) createShell(w http.ResponseWriter, r *http.Request, stack string
 		}{id, stack, container, *input.Shell})
 		return nil
 	case <-s.done:
+		a.discardShell(s)
+		if nil != s.startupErr {
+			return s.startupErr
+		}
+		if "busybox" == s.shell {
+			return fault(422, "Temporary BusyBox could not start. Check the container architecture and execution permissions.")
+		}
 		return fault(502, "shell did not become ready")
 	case <-ctx.Done():
 		s.requestClose()
+		<-s.done
+		a.discardShell(s)
 		if context.Canceled == ctx.Err() {
 			slog.Debug(
 				fmt.Sprintf(
@@ -230,6 +240,15 @@ func (a *agent) createShell(w http.ResponseWriter, r *http.Request, stack string
 		}
 		return fault(502, "shell startup canceled")
 	}
+}
+
+// No client received this ID, so retry failed cleanup here instead of
+// reserving a slot for a DELETE that cannot arrive.
+func (a *agent) discardShell(s *shellSession) {
+	_ = a.retryShellCleanup(s)
+	a.mu.Lock()
+	delete(a.shells, s.op.ID)
+	a.mu.Unlock()
 }
 
 func shellSize(cols, rows int) bool {
@@ -373,7 +392,7 @@ func shellTerminal() (*os.File, *os.File, error) {
 func (a *agent) cleanupShell(s *shellSession) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	return a.engine.CleanupShell(ctx, s.container, s.op.ID)
+	return a.engine.CleanupShell(ctx, s.container, s.shell, s.op.ID)
 }
 
 func (a *agent) retryShellCleanup(s *shellSession) error {
@@ -425,7 +444,7 @@ func (a *agent) retryShellCleanup(s *shellSession) error {
 	return err
 }
 
-func (a *agent) runShell(s *shellSession, cols, rows int) {
+func (a *agent) runShell(ctx context.Context, s *shellSession, cols, rows int) {
 	defer a.work.Done()
 	defer close(s.done)
 	code := 1
@@ -523,6 +542,24 @@ func (a *agent) runShell(s *shellSession, cols, rows int) {
 		reason = "could not set the initial terminal size: " + err.Error()
 		return
 	}
+	prepare, cancel := context.WithTimeout(ctx, 10*time.Second)
+	stop := context.AfterFunc(a.ctx, cancel)
+	if "busybox" == s.shell {
+		err = a.engine.InstallBusyBox(prepare, s.container, s.op.ID, a.config.Global.BusyBoxPath)
+		if nil != err {
+			s.startupErr = fault(422, "Could not install temporary BusyBox. Check the node binary and container write permissions.")
+		}
+	} else {
+		err = a.engine.CheckShell(prepare, s.container, s.shell)
+		s.startupErr = err
+	}
+	stop()
+	cancel()
+	if nil != err {
+		reason = "could not prepare " + s.shell + ": " + err.Error()
+		return
+	}
+
 	// Unlike noninteractive action commands, this CLI needs a controlling PTY.
 	cmd := command(context.Background(), a.engine.Shell(s.container, s.shell, s.op.ID))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
@@ -530,6 +567,9 @@ func (a *agent) runShell(s *shellSession, cols, rows int) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err := cmd.Start(); nil != err {
 		reason = "could not start the container shell process: " + err.Error()
+		if "busybox" == s.shell {
+			s.cleanupErr = a.cleanupShell(s)
+		}
 		return
 	}
 	s.mu.Lock()
@@ -558,6 +598,8 @@ func (a *agent) runShell(s *shellSession, cols, rows int) {
 	}()
 	startup := time.NewTimer(5 * time.Second)
 	defer startup.Stop()
+	// Even on cancellation, wait for the marker or CLI exit before cleanup
+	// so that the runtime cannot start a marked process after cleanup.
 	select {
 	case <-s.ready:
 	case err = <-waited:

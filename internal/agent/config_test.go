@@ -107,19 +107,20 @@ func TestConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if "docker" != c.Global.Engine || "127.0.0.1:9077" != c.Global.Listen || "info" != c.Global.LogLevel ||
-		"6h" != c.Global.ImageCheckInterval ||
+		"6h" != c.Global.ImageCheckInterval || "/bin/busybox.static" != c.Global.BusyBoxPath ||
 		2 != len(c.allowed) ||
 		sha256.Sum256([]byte("test-secret")) != c.token {
 		t.Fatalf("unexpected config: %+v", c)
 	}
-	c, err = loadConfig(configFixture(t, "log_level = 'warn'", "allowed_ips = []"))
-	if nil != err || 0 != len(c.allowed) || "warn" != c.Global.LogLevel {
+	c, err = loadConfig(configFixture(t, "log_level = 'warn'\nbusybox_path = '/opt/tools/busybox'", "allowed_ips = []"))
+	if nil != err || 0 != len(c.allowed) || "warn" != c.Global.LogLevel || "/opt/tools/busybox" != c.Global.BusyBoxPath {
 		t.Fatalf("explicit config: %+v, %v", c, err)
 	}
 	for name, extra := range map[string]string{
-		"bad_listen":   "listen = 'no-port'",
-		"bad_tls":      "",
-		"bad_interval": "image_check_interval = 'invalid'", "short_interval": "image_check_interval = '5s'",
+		"bad_listen":       "listen = 'no-port'",
+		"bad_tls":          "",
+		"relative_busybox": "busybox_path = 'busybox'",
+		"bad_interval":     "image_check_interval = 'invalid'", "short_interval": "image_check_interval = '5s'",
 		"unsupported_engine": "engine = 'unknown'", "empty_engine": "engine = ''",
 	} {
 		t.Run(name, func(t *testing.T) {

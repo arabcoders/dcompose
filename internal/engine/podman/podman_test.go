@@ -176,7 +176,7 @@ func TestSocketCommands(t *testing.T) {
 			_, err := p.ResolveContainer(context.Background(), testStack(), "demo-web")
 			return err
 		}},
-		{"cleanup", []string{""}, func(p *Podman) error { return p.CleanupShell(context.Background(), id, "session") }},
+		{"cleanup", []string{""}, func(p *Podman) error { return p.CleanupShell(context.Background(), id, "bash", "session") }},
 		{"changed", []string{image, id}, func(p *Podman) error {
 			_, _, err := p.ImageChange(context.Background(), engine.Service{Name: "demo"})
 			return err

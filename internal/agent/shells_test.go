@@ -140,6 +140,108 @@ func TestShellChoices(t *testing.T) {
 	}
 }
 
+func busyBoxFixture(t *testing.T) (*agent, string) {
+	t.Helper()
+	a, fake := shellFixture(t)
+	a.config.Global.BusyBoxPath = filepath.Join(fake, "busybox.static")
+	write(t, a.config.Global.BusyBoxPath, `#!/bin/sh
+if [ "${0##*/}" = tr ]; then exec /bin/tr "$@"; fi
+applet=$1
+shift
+exec "/bin/$applet" "$@"
+`)
+	return a, fake
+}
+
+func TestShellPreflight(t *testing.T) {
+	for flag, status := range map[string]int{"native-missing": 422, "engine-fail": 502} {
+		t.Run(flag, func(t *testing.T) {
+			a, fake := busyBoxFixture(t)
+			write(t, filepath.Join(fake, flag), "")
+			w := request(a, "POST", "/stacks/demo/shells", `{"container":"web"}`)
+			if status != w.Code || strings.Contains(w.Body.String(), "private-diagnostic") || 0 != len(a.shells) {
+				t.Fatalf("preflight: %d %s, sessions %d", w.Code, w.Body, len(a.shells))
+			}
+			argv, err := os.ReadFile(filepath.Join(fake, "argv"))
+			if nil != err || strings.Contains(string(argv), "<cp>") || strings.Contains(string(argv), "<-it>") {
+				t.Fatalf("failed preflight started a shell: %s (%v)", argv, err)
+			}
+		})
+	}
+}
+
+func TestShellBusyBox(t *testing.T) {
+	a, fake := busyBoxFixture(t)
+	write(t, filepath.Join(fake, "native-missing"), "")
+	s := createdShell(t, a, `{"container":"web","shell":"busybox"}`)
+	dir := filepath.Join(fake, ".dcompose-shell-"+s.op.ID)
+	if _, err := os.Stat(filepath.Join(dir, "busybox")); nil != err || "busybox" != s.shell {
+		t.Fatalf("temporary shell: %s (%v)", s.shell, err)
+	}
+	argv, err := os.ReadFile(filepath.Join(fake, "argv"))
+	if nil != err || !strings.Contains(string(argv), "/.dcompose-shell-"+s.op.ID+"><"+s.container+":/>") {
+		t.Fatalf("temporary shell copy: %s (%v)", argv, err)
+	}
+	if w := request(a, "DELETE", "/shells/"+s.op.ID, ""); 200 != w.Code {
+		t.Fatalf("close: %d %s", w.Code, w.Body)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("temporary directory remained: %v", err)
+	}
+}
+
+func TestShellBusyBoxFailure(t *testing.T) {
+	for _, flag := range []string{"missing", "copy-fail", "bootstrap-fail", "cleanup-fail"} {
+		t.Run(flag, func(t *testing.T) {
+			a, fake := busyBoxFixture(t)
+			if "missing" == flag {
+				a.config.Global.BusyBoxPath = filepath.Join(fake, "private-diagnostic")
+			} else {
+				write(t, filepath.Join(fake, flag), "")
+			}
+			if "cleanup-fail" == flag {
+				write(t, filepath.Join(fake, "bootstrap-fail"), "")
+			}
+			w := request(a, "POST", "/stacks/demo/shells", `{"container":"web","shell":"busybox"}`)
+			if 422 != w.Code || strings.Contains(w.Body.String(), "private-diagnostic") || 0 != len(a.shells) {
+				t.Fatalf("startup: %d %s, sessions %d", w.Code, w.Body, len(a.shells))
+			}
+			if "cleanup-fail" == flag {
+				data, err := os.ReadFile(filepath.Join(fake, "cleanups"))
+				if nil != err || 2 != len(strings.Fields(string(data))) {
+					t.Fatalf("missing cleanup retry: %s (%v)", data, err)
+				}
+			} else if dirs, err := filepath.Glob(filepath.Join(fake, ".dcompose-shell-*")); nil != err || 0 != len(dirs) {
+				t.Fatalf("failed startup left %v (%v)", dirs, err)
+			}
+		})
+	}
+}
+
+func TestShellBusyBoxExitRetry(t *testing.T) {
+	a, fake := busyBoxFixture(t)
+	s := createdShell(t, a, `{"container":"web","shell":"busybox"}`)
+	write(t, filepath.Join(fake, "cleanup-fail"), "")
+	shellInput(t, a, s, "exit 7\n")
+	select {
+	case <-s.done:
+	case <-time.After(6 * time.Second):
+		t.Fatal("shell did not exit")
+	}
+	if nil == s.cleanupErr || s != a.lookupShell(s.op.ID) {
+		t.Fatal("cleanup failure lost on shell exit")
+	}
+	if err := os.Remove(filepath.Join(fake, "cleanup-fail")); nil != err {
+		t.Fatal(err)
+	}
+	if w := request(a, "DELETE", "/shells/"+s.op.ID, ""); 200 != w.Code {
+		t.Fatalf("cleanup retry: %d %s", w.Code, w.Body)
+	}
+	if _, err := os.Stat(filepath.Join(fake, ".dcompose-shell-"+s.op.ID)); !os.IsNotExist(err) {
+		t.Fatalf("temporary directory remained: %v", err)
+	}
+}
+
 func TestShellValidation(t *testing.T) {
 	a, fake := shellFixture(t)
 	for _, body := range []string{
@@ -459,7 +561,7 @@ func TestShellCleanupMarker(t *testing.T) {
 		children = append(children, pid)
 	}
 	a, _ := shellFixture(t)
-	if err := a.engine.CleanupShell(context.Background(), "test-container", token); nil != err {
+	if err := a.engine.CleanupShell(context.Background(), "test-container", "sh", token); nil != err {
 		t.Fatalf("cleanup: %v", err)
 	}
 	eventually(t, func() bool { return processGone(processes[0].Process.Pid) })
@@ -472,12 +574,18 @@ func TestShellCleanupMarker(t *testing.T) {
 }
 
 func TestShellLimit(t *testing.T) {
-	a, _ := shellFixture(t)
+	a, fake := shellFixture(t)
 	for i := 0; 16 > i; i++ {
 		a.shells[strconv.Itoa(i)] = &shellSession{done: make(chan struct{})}
 	}
 	if w := request(a, "POST", "/stacks/demo/shells", `{"container":"web"}`); 409 != w.Code {
 		t.Fatalf("unbounded sessions: %d", w.Code)
+	}
+	if w := request(a, "POST", "/stacks/demo/shells", `{"container":"web","shell":"busybox"}`); 409 != w.Code {
+		t.Fatalf("unbounded temporary shells: %d", w.Code)
+	}
+	if argv, err := os.ReadFile(filepath.Join(fake, "argv")); nil != err || strings.Contains(string(argv), "<cp>") {
+		t.Fatalf("copy before reservation: %s (%v)", argv, err)
 	}
 	close(a.shells["0"].done)
 	s := createdShell(t, a, `{"container":"web"}`)

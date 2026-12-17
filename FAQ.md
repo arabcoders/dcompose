@@ -178,6 +178,15 @@ Remove the line to manage the stack again.
 Removing a container loses data stored only in its writable layer. If the directory has multiple recognized Compose
 files, DCompose refuses deletion without stopping anything. Resolve the extra files on the host first.
 
+## What if a container has no shell?
+
+For a writable root filesystem, select **Shell > Open temporary shell**. The agent removes BusyBox on exit.
+A crash or container stop can leave `/.dcompose-shell-<session-id>/` behind.
+Native agents need `busybox-static` at `global.busybox_path` (default `/bin/busybox.static`).
+
+For read-only containers, mount a directory with static BusyBox and its `sh` and `tr` links on `PATH`.
+Recreate the container, then use **Shell**.
+
 ## How do I copy a stack to another node?
 
 **Create copy** copies only the saved Compose and `.env` files. Before starting the copy, prepare the destination

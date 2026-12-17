@@ -40,7 +40,7 @@ COPY binaries/dcompose binaries/dagent /
 FROM ${BINARY_SOURCE} AS binaries
 
 FROM docker:28-cli
-RUN apk add --no-cache podman-remote \
+RUN apk add --no-cache busybox-static podman-remote \
     && ln -s /usr/bin/podman-remote /usr/local/bin/podman
 COPY --from=binaries /dcompose /dagent /usr/local/bin/
 ENV DCOMPOSE_CONFIG_DIR=/config

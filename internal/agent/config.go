@@ -42,6 +42,7 @@ type globalConfig struct {
 	Listen                string `toml:"listen"`
 	LogLevel              string `toml:"log_level"`
 	StacksDir             string `toml:"stacks_dir"`
+	BusyBoxPath           string `toml:"busybox_path"`
 	ImageCheckInterval    string `toml:"image_check_interval"`
 	IgnoreSuccessfulExits bool   `toml:"ignore_successful_exits"`
 }
@@ -65,9 +66,12 @@ func generateToken(path string) error {
 
 func readConfig(path string) (config, error) {
 	c := config{
-		Global: globalConfig{Engine: "docker", Listen: "127.0.0.1:9077", LogLevel: "info", ImageCheckInterval: "6h"},
-		Auth:   authConfig{AllowedIPs: []string{"0.0.0.0/0", "::/0"}},
-		path:   path,
+		Global: globalConfig{
+			Engine: "docker", Listen: "127.0.0.1:9077", LogLevel: "info", ImageCheckInterval: "6h",
+			BusyBoxPath: "/bin/busybox.static",
+		},
+		Auth: authConfig{AllowedIPs: []string{"0.0.0.0/0", "::/0"}},
+		path: path,
 	}
 	meta, err := toml.DecodeFile(path, &c)
 	if nil != err {
@@ -111,6 +115,9 @@ func loadConfig(path string) (config, error) {
 	}
 	if !filepath.IsAbs(c.Global.StacksDir) {
 		return c, fmt.Errorf("stacks_dir must be an absolute path")
+	}
+	if !filepath.IsAbs(c.Global.BusyBoxPath) {
+		return c, fmt.Errorf("busybox_path must be an absolute path")
 	}
 	c.Global.StacksDir, err = filepath.EvalSymlinks(c.Global.StacksDir)
 	if nil != err {

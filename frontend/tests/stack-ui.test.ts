@@ -424,6 +424,91 @@ afterEach(() => {
   }
 })
 
+test('temporary shell consent and cleanup', async () => {
+  const preference = vue.ref('bash')
+  const pending = Promise.withResolvers<Response>()
+  const commands: Array<string> = []
+  const deleted: Array<string> = []
+  const component = await loadComponent('ContainerShell', {
+    '@vueuse/core': { useStorage: () => preference, useFullscreen: () => ({}) },
+    '@nuxt/ui/components/Alert.vue': { default: stub('alert') },
+    '@nuxt/ui/components/Badge.vue': { default: stub('badge') },
+    '@nuxt/ui/components/Button.vue': { default: stub('button') },
+    '@nuxt/ui/components/Select.vue': { default: stub('select') },
+    '@nuxt/ui/components/Modal.vue': {
+      default: vue.defineComponent({
+        setup:
+          (_, { slots }) =>
+          () =>
+            vue.h('dialog', slots.body?.()),
+      }),
+    },
+    '~/components/stacks/OutputTerminal.vue': {
+      default: vue.defineComponent({
+        setup: (_, { expose }) => {
+          expose({ write: () => {}, reset: () => {} })
+          return () => vue.h('pre')
+        },
+      }),
+    },
+    '~/store/realtime': { useRealtimeStore: () => ({}) },
+    '~/utils/stacks': await import('../app/utils/stacks'),
+    '~/utils': {
+      parse_api_response: (response: Response) => response.json(),
+      request: (url: string, options: { method: string; body: string }) => {
+        if ('DELETE' === options.method) {
+          deleted.push(url)
+          return Response.json({ status: 'ok' })
+        }
+        commands.push(JSON.parse(options.body).shell)
+        if (4 === commands.length) {
+          return pending.promise
+        }
+        if (1 === commands.length) {
+          return Response.json({ error: { code: 503, message: 'diagnostic' } }, { status: 503 })
+        }
+        return Response.json(
+          { error: { code: 422, message: `safe-${commands.length}` } },
+          { status: 422 },
+        )
+      },
+    },
+  })
+  const root = node('root')
+  const app = renderer.createApp(component, { node: 'host', stack: 'app', container: 'web' })
+  app.mount(root)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const buttons = () => flatten(root).filter((element) => 'button' === element.type)
+  expect(buttons()).toHaveLength(1)
+  expect(alerts(root)[0]?.props.title).not.toContain('diagnostic')
+  const retry = buttons()[0]?.props.onClick
+  if ('function' !== typeof retry) {
+    throw new Error('Missing reconnect action')
+  }
+  await retry()
+  await vue.nextTick()
+  expect(commands).toEqual(['bash', 'bash'])
+  expect(buttons()).toHaveLength(2)
+  const temporary = () => {
+    const open = buttons()[1]?.props.onClick
+    if ('function' !== typeof open) {
+      throw new Error('Missing temporary shell action')
+    }
+    return open()
+  }
+  await temporary()
+  await vue.nextTick()
+  expect(alerts(root)[0]?.props.title).toBe('safe-3')
+  const opening = temporary()
+  await temporary()
+  expect(commands).toEqual(['bash', 'bash', 'busybox', 'busybox'])
+  expect(preference.value).toBe('bash')
+  app.unmount()
+  pending.resolve(Response.json({ id: 'late', shell: 'busybox', container: 'web', stack: 'app' }))
+  await opening
+  expect(deleted).toEqual(['/api/nodes/host/shells/late'])
+})
+
 test('overview attention', async () => {
   let confirmation = false
   const confirm = mock(async () => ({ status: confirmation }))

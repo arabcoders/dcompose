@@ -303,9 +303,9 @@ func (s *Server) nodeShell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if "" == strings.TrimSpace(input.Container) ||
-		("sh" != input.Shell && "bash" != input.Shell && "ash" != input.Shell && "dash" != input.Shell) ||
+		("sh" != input.Shell && "bash" != input.Shell && "ash" != input.Shell && "dash" != input.Shell && "busybox" != input.Shell) ||
 		!validSize(input.Cols, input.Rows) {
-		apiError(w, 400, "Specify a container, an allowed shell (sh, bash, ash or dash), and 1-500 columns and rows.")
+		apiError(w, 400, "Specify a container, an allowed shell (sh, bash, ash, dash or busybox), and 1-500 columns and rows.")
 		return
 	}
 	stack := r.PathValue("stack")
@@ -313,7 +313,14 @@ func (s *Server) nodeShell(w http.ResponseWriter, r *http.Request) {
 	body, _ := json.Marshal(input)
 	response := s.proxyRequest(w, r, "/stacks/"+stack+"/shells", operation, body)
 	if nil != response {
-		s.actionResponse(w, r, response, "Could not open the shell. Try again.")
+		message := "Could not open the shell. Try again."
+		if http.StatusUnprocessableEntity == response.StatusCode {
+			message = "The selected shell or a required tool is missing."
+			if "busybox" == input.Shell {
+				message = "Check the node's static BusyBox binary and whether the container root allows writes and execution."
+			}
+		}
+		response.forward(w, r, message)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -40,6 +41,17 @@ func TestNodeShellRoutes(t *testing.T) {
 			if `{"container":"web","shell":"sh","cols":120,"rows":30}` != string(body) {
 				t.Errorf("shell defaults: %s", body)
 			}
+		case http.MethodPost == r.Method && "/stacks/minimal/shells" == r.RequestURI:
+			switch string(body) {
+			case `{"container":"app","shell":"sh","cols":120,"rows":30}`:
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, `{"error":"private-diagnostics"}`)
+				return
+			case `{"container":"app","shell":"busybox","cols":100,"rows":25}`:
+				w.WriteHeader(http.StatusCreated)
+			default:
+				t.Errorf("unexpected shell: %s", body)
+			}
 		case http.MethodDelete == r.Method && "/shells/a_B-1" == r.RequestURI:
 			if 0 != len(body) {
 				t.Error("forwarded DELETE body")
@@ -56,6 +68,8 @@ func TestNodeShellRoutes(t *testing.T) {
 		status             int
 	}{
 		{"POST", "/stacks/demo/shells?extra=1", `{"container":"web"}`, 200},
+		{"POST", "/stacks/minimal/shells", `{"container":"app"}`, 422},
+		{"POST", "/stacks/minimal/shells", `{"container":"app","shell":"busybox","cols":100,"rows":25}`, 201},
 		{"DELETE", "/shells/a_B-1?extra=1", "ignored", 200},
 		{"POST", "/stacks/demo/shells", `{"container":"web","shell":"other"}`, 400},
 		{"POST", "/stacks/demo/shells", `{"container":"web","cols":501}`, 400},
@@ -68,8 +82,11 @@ func TestNodeShellRoutes(t *testing.T) {
 		if tc.status != w.Code {
 			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, w.Code, tc.status)
 		}
+		if strings.Contains(w.Body.String(), "private-diagnostics") {
+			t.Error("shell response leaked node diagnostics")
+		}
 	}
-	if 2 != calls.Load() {
+	if 4 != calls.Load() {
 		t.Fatalf("agent calls: %d", calls.Load())
 	}
 }

@@ -13,10 +13,7 @@ import (
 
 // The marker is inherited by shell jobs. Readiness makes close-after-create
 // safe: cleanup cannot race ahead of the daemon starting the marked exec.
-const shellBootstrap = `if [ ! -r /proc/self/environ ] || ! command -v tr >/dev/null || ! command -v "$1" >/dev/null; then
- echo 'Shell requires Linux /proc, sh, tr and the selected shell' >&2; exit 125
-fi
-printf '\036%s\037\n' "$DOCKER_NODE_SHELL_ID"
+const shellBootstrap = `printf '\036%s\037\n' "$DOCKER_NODE_SHELL_ID"
 exec "$1" -i`
 
 // Attach disconnect does not terminate the daemon-side exec. Match complete
@@ -98,22 +95,22 @@ func (d *Docker) ResolveContainer(ctx context.Context, s engine.Stack, reference
 	return c.ID, nil
 }
 
+func (d *Docker) CheckShell(ctx context.Context, container, shell string) error {
+	return engine.CheckShell(ctx, d.run, command, container, shell)
+}
+
+func (d *Docker) InstallBusyBox(ctx context.Context, container, id, source string) error {
+	return engine.InstallBusyBox(ctx, d.run, command, container, id, source)
+}
+
 func (d *Docker) Shell(container, shell, id string) engine.Command {
+	if "busybox" == shell {
+		return engine.BusyBoxShell(command, container, id, "DOCKER_NODE_SHELL_ID")
+	}
 	return command("", "exec", "-it", "--detach-keys=", "--env", "DOCKER_NODE_SHELL_ID="+id,
 		"--env", "TERM=xterm-256color", container, "sh", "-c", shellBootstrap, "docker-node-shell", shell)
 }
 
-func (d *Docker) CleanupShell(ctx context.Context, container, id string) error {
-	// Do not retain/log environment, terminal contents, or cleanup diagnostics.
-	_, _, err := d.run(ctx, command("", "exec", "--user", "0", container, "sh", "-c", shellCleanup, "docker-node-cleanup", id))
-	if nil == err {
-		return nil
-	}
-	// A stopped/removed container cannot retain exec processes. Distinguish it
-	// from an unavailable daemon without parsing human error messages.
-	running, _, probeErr := d.run(ctx, command("", "ps", "--quiet", "--no-trunc", "--filter", "id="+container))
-	if nil == probeErr && "" == strings.TrimSpace(string(running)) {
-		return nil
-	}
-	return err
+func (d *Docker) CleanupShell(ctx context.Context, container, shell, id string) error {
+	return engine.CleanupShell(ctx, d.run, command, container, shell, id, shellCleanup)
 }

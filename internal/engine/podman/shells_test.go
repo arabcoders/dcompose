@@ -144,7 +144,7 @@ func TestCleanup(t *testing.T) {
 					t.Fatalf("cleanup: %+v", cmd)
 				}
 				if 1 == calls {
-					want := []string{"exec", "--user", "0", "container", "sh", "-c", shellCleanup, "dcompose-cleanup", "session"}
+					want := []string{"exec", "container", "sh", "-c", shellCleanup, "dcompose-cleanup", "session"}
 					if !reflect.DeepEqual(want, cmd.Args) || !strings.Contains(shellCleanup, "DCOMPOSE_SHELL_ID=$1") {
 						t.Fatalf("cleanup: %+v", cmd)
 					}
@@ -161,7 +161,7 @@ func TestCleanup(t *testing.T) {
 				}
 				return []byte(test.running), nil, nil
 			})
-			err := p.CleanupShell(context.Background(), "container", "session")
+			err := p.CleanupShell(context.Background(), "container", "bash", "session")
 			if test.wantError != errors.Is(err, failure) || (!test.cleanupError && 1 != calls) || (test.cleanupError && 2 != calls) {
 				t.Fatalf("cleanup: %v, calls: %d", err, calls)
 			}

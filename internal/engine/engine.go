@@ -193,6 +193,8 @@ type Driver interface {
 	Events(time.Time) Command
 	EventStack([]byte) string
 	ResolveContainer(context.Context, Stack, string) (string, error)
+	CheckShell(context.Context, string, string) error
+	InstallBusyBox(context.Context, string, string, string) error
 	Shell(string, string, string) Command
-	CleanupShell(context.Context, string, string) error
+	CleanupShell(context.Context, string, string, string) error
 }
