@@ -1,9 +1,19 @@
 [tools]
 air = "1.62.0"
 bun = "1.4.4"
-go = "1.27.3"
+go = "1.27.5"
 golangci-lint = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "v1.11.0"
 node = "22"
+
+[tasks.audit]
+description = "Check Go and frontend dependencies for published vulnerabilities"
+run = """
+status=0
+govulncheck ./cmd/... ./internal/... ./frontend || status=1
+bun --cwd="$PWD/frontend" audit || status=1
+exit "$status"
+"""
 
 [tasks."dev:server"]
 description = "Run dcompose with Go hot reload"

@@ -437,7 +437,13 @@ func TestImageSequentialUpdates(t *testing.T) {
 	if "web,worker" != strings.Join(actions, ",") {
 		t.Fatal("automatic updates were not running-only and service sequential", actions)
 	}
-	awaitImage(t, func() bool { return "current" == imageStatus(s, "home", "demo", "worker") })
+	// The refresh publishes each status before pruning replaced container IDs.
+	awaitImage(t, func() bool {
+		s.hubMu.Lock()
+		defer s.hubMu.Unlock()
+		state := s.images.stacks[imageStackKey{"home", "demo"}]
+		return !state.inflight && "current" == state.checked["worker"].update.Status
+	})
 	s.hubMu.Lock()
 	state := s.images.stacks[imageStackKey{"home", "demo"}]
 	remaining := len(state.autoPending)

@@ -1,10 +1,11 @@
 import { defineNuxtConfig } from 'nuxt/config'
 import { writeFile } from 'node:fs/promises'
 import process from 'node:process'
-import type { IncomingMessage, Server } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import type { Buffer } from 'node:buffer'
+import type { HttpServer } from 'vite'
 import { apiProxyTarget } from './api-proxy'
 import { readChangelog } from './scripts/changelog'
 
@@ -14,7 +15,7 @@ const repoUrl =
   repository && ['https:', 'http:'].includes(repository.protocol)
     ? `${repository.origin}${repository.pathname}`.replace(/\/+$/, '')
     : 'https://github.com/arabcoders/dcompose'
-let devServer: Server | undefined
+let devServer: HttpServer | undefined
 
 export default defineNuxtConfig({
   ssr: false,
