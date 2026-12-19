@@ -38,6 +38,8 @@ import type {
 import { notification, parse_api_response, request } from '~/utils'
 import {
   workspaceErrorMessage,
+  imageChecksLabel,
+  imageChecksTooltip,
   imageUpdateLabel,
   imageUpdateTooltip,
   stackStatusLabel,
@@ -966,13 +968,7 @@ onBeforeUnmount(() => {
                 </UBadge>
                 <UTooltip
                   v-if="service.auto_update || service.check_interval"
-                  :text="
-                    service.auto_update
-                      ? service.check_interval
-                        ? `Automatic updates configured; checks every ${service.check_interval}.`
-                        : 'Automatic updates configured; uses the node check schedule.'
-                      : `Image checks every ${service.check_interval}; automatic updates are off.`
-                  "
+                  :text="imageChecksTooltip(service)"
                 >
                   <UBadge
                     :icon="service.auto_update ? 'i-lucide-bot' : 'i-lucide-timer'"
@@ -981,10 +977,7 @@ onBeforeUnmount(() => {
                     variant="subtle"
                     tabindex="0"
                   >
-                    {{ service.auto_update ? 'Auto' : 'Checks' }}
-                    <template v-if="service.check_interval">
-                      · {{ service.check_interval }}</template
-                    >
+                    {{ imageChecksLabel(service) }}
                   </UBadge>
                 </UTooltip>
                 <UTooltip

@@ -216,6 +216,22 @@ test('node header', async () => {
   await vue.nextTick()
   expect(automationIcons()).toHaveLength(0)
 
+  const updateIndicators = () =>
+    flatten(root).filter(
+      (element) =>
+        ('icon' === element.type && 'i-lucide-circle-arrow-up' === element.props.name) ||
+        ('badge' === element.type && 'i-lucide-circle-arrow-up' === element.props.icon),
+    )
+  services[0]!.check_interval = 'off'
+  services[0]!.image_update = { status: 'available' }
+  await vue.nextTick()
+  expect(updateIndicators()).toHaveLength(0)
+  services[1]!.image_update = { status: 'available' }
+  await vue.nextTick()
+  expect(updateIndicators().length).toBeGreaterThan(0)
+  services[0]!.check_interval = '2h'
+  await vue.nextTick()
+
   collapsed.node = true
   await vue.nextTick()
   expect(header?.props['aria-expanded']).toBe(false)
@@ -809,6 +825,21 @@ test('overview attention', async () => {
   expect(
     flatten(root).some((element) => 'updates-heading' === element.props['aria-labelledby']),
   ).toBe(false)
+
+  service.check_interval = 'off'
+  service.image_update = { status: 'available' }
+  await vue.nextTick()
+  expect(count('i-lucide-circle-arrow-up')).toBe(0)
+  expect(updates()).toHaveLength(0)
+  expect(
+    flatten(root).some((element) => 'updates-heading' === element.props['aria-labelledby']),
+  ).toBe(false)
+  service.check_interval = undefined
+  await vue.nextTick()
+  expect(count('i-lucide-circle-arrow-up')).toBe(1)
+  expect(updates()).toHaveLength(1)
+  delete service.image_update
+  await vue.nextTick()
 
   workspace.nodes.push({ ...item, id: 'garage', name: 'Garage', stacks: [] })
   await vue.nextTick()
@@ -3089,7 +3120,14 @@ test.each(['stack', 'node'] as const)('%s page alerts', async (page) => {
     expect(automationBadge()).toBeUndefined()
     expect(checkBadge()).toBeDefined()
     expect(badgeText('i-lucide-timer')).toContain('2h')
+    service.check_interval = 'off'
+    service.image_update = { status: 'available' }
+    await vue.nextTick()
+    expect(checkBadge()).toBeDefined()
+    expect(badgeText('i-lucide-timer')).toContain('off')
+    expect(badgeText('i-lucide-package')).not.toBe('')
     service.check_interval = undefined
+    delete service.image_update
     await vue.nextTick()
     expect(checkBadge()).toBeUndefined()
     service.auto_update = true

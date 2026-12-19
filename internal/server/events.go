@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/arabcoders/dcompose/internal/engine"
 	"github.com/arabcoders/dcompose/internal/protocol"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -301,7 +302,7 @@ func (s *Server) runtimeEvent(channel *nodeChannel, event string, data json.RawM
 			Interval string `json:"image_check_interval"`
 		}
 		_ = json.Unmarshal(payload["health"], &health)
-		if interval, err := time.ParseDuration(health.Interval); nil == err && time.Minute <= interval {
+		if interval, err := engine.ParseCheckInterval(health.Interval); nil == err {
 			s.images.intervals[channel.id] = interval
 		}
 		var stacks []map[string]json.RawMessage

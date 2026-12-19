@@ -121,6 +121,7 @@ func TestConfig(t *testing.T) {
 		"bad_tls":          "",
 		"relative_busybox": "busybox_path = 'busybox'",
 		"bad_interval":     "image_check_interval = 'invalid'", "short_interval": "image_check_interval = '5s'",
+		"off_interval":       "image_check_interval = 'off'",
 		"unsupported_engine": "engine = 'unknown'", "empty_engine": "engine = ''",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -272,22 +273,24 @@ func TestConfigRelativePaths(t *testing.T) {
 }
 
 func TestConfigImageInterval(t *testing.T) {
-	c, err := loadConfig(configFixture(t, "image_check_interval = '30m'", ""))
-	if nil != err || "30m" != c.Global.ImageCheckInterval {
-		t.Fatalf("image interval: %s %v", c.Global.ImageCheckInterval, err)
-	}
-	var output bytes.Buffer
-	if err := toml.NewEncoder(&output).Encode(c); nil != err {
-		t.Fatal(err)
-	}
-	var stored config
-	metadata, err := toml.Decode(output.String(), &stored)
-	if nil != err {
-		t.Fatal(err)
-	}
-	if metadata.IsDefined("global", "image_check_config_file") || !metadata.IsDefined("global", "image_check_interval") ||
-		"30m" != stored.Global.ImageCheckInterval {
-		t.Fatal("obsolete credential option remains or image scheduling option was removed")
+	for _, interval := range []string{"30m", "1d", "2w"} {
+		c, err := loadConfig(configFixture(t, "image_check_interval = '"+interval+"'", ""))
+		if nil != err || interval != c.Global.ImageCheckInterval {
+			t.Fatalf("image interval: %s %v", c.Global.ImageCheckInterval, err)
+		}
+		var output bytes.Buffer
+		if err := toml.NewEncoder(&output).Encode(c); nil != err {
+			t.Fatal(err)
+		}
+		var stored config
+		metadata, err := toml.Decode(output.String(), &stored)
+		if nil != err {
+			t.Fatal(err)
+		}
+		if metadata.IsDefined("global", "image_check_config_file") || !metadata.IsDefined("global", "image_check_interval") ||
+			interval != stored.Global.ImageCheckInterval {
+			t.Fatal("obsolete credential option remains or image scheduling option was removed")
+		}
 	}
 }
 

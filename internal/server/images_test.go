@@ -249,6 +249,127 @@ func TestImageCheckWaitsForStack(t *testing.T) {
 	}
 }
 
+func TestImageCheckIntervals(t *testing.T) {
+	weekly, ignored := imageService("weekly"), imageService("ignored")
+	weekly.CheckInterval, ignored.CheckInterval = "1w", "off"
+	f := imageNode(t, weekly, ignored)
+	f.local[weekly.Name] = "sha256:" + strings.Repeat("a", 64)
+	s := imageServer(t, f, true)
+	assumeRegistriesApplied(s)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.images.now = func() time.Time { return now }
+	s.registryClient.Now = s.images.now
+	key := imageStackKey{"home", "demo"}
+	state := newImageStack()
+	s.images.stacks[key] = state
+	state.services = []engine.Service{weekly, ignored}
+
+	s.scheduleImagesLocked()
+	s.refreshImages(key)
+	if 1 != len(state.checked) || "current" != state.checked[weekly.Name].update.Status {
+		t.Fatal("unexpected scheduled checks", state.checked)
+	}
+	now = now.Add(7*24*time.Hour - time.Second)
+	s.scheduleImagesLocked()
+	if s.imageWorkLocked(key, state) {
+		t.Fatal("check scheduled before the weekly interval")
+	}
+	now = now.Add(time.Second)
+	s.scheduleImagesLocked()
+	if 1 != len(state.custom) || !state.custom[weekly.Name] {
+		t.Fatal("unexpected checks after one week", state.custom)
+	}
+	s.imageCheckFailed(key, state.revision, context.DeadlineExceeded)
+	if _, exists := state.checked[ignored.Name]; exists {
+		t.Fatal("background failure affected disabled service")
+	}
+
+	state.manual = true
+	state.selected = map[string]bool{ignored.Name: true}
+	s.refreshImages(key)
+	if !state.checked[ignored.Name].available(ignored) {
+		t.Fatal("manual check skipped disabled service")
+	}
+}
+
+func TestImageRuntimeDefaultsChange(t *testing.T) {
+	service := imageService("web")
+	service.CheckInterval = "30m"
+	f := imageNode(t, service)
+	s := imageServer(t, f, false)
+	assumeRegistriesApplied(s)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.images.now = func() time.Time { return now }
+	s.registryClient.Now = s.images.now
+	key := imageStackKey{"home", "demo"}
+	state := newImageStack()
+	s.images.stacks[key] = state
+	state.services = []engine.Service{service}
+	s.scheduleImagesLocked()
+	s.refreshImages(key)
+	if "available" != state.checked[service.Name].update.Status || !now.Add(30*time.Minute).Equal(state.next[service.Name]) {
+		t.Fatal("unexpected initial image check", state.checked, state.next)
+	}
+	send := func(service engine.Service) {
+		t.Helper()
+		data, err := json.Marshal([]engine.Service{service})
+		if nil != err {
+			t.Fatal(err)
+		}
+		s.imageRuntimeLocked("home", map[string]json.RawMessage{"name": json.RawMessage(`"demo"`), "services": data})
+	}
+
+	state.custom[service.Name] = true
+	state.autoPending[service.Service] = service.ID
+	state.autoNext[service.Service] = now
+	service.CheckInterval = "1h"
+	send(service)
+	if _, exists := state.next[service.Name]; exists || "" != state.timerIDs[service.Name] ||
+		state.custom[service.Name] || 0 != len(state.autoPending) || 0 != len(state.autoNext) {
+		t.Fatal(
+			"interval change retained stale schedule state",
+			state.next,
+			state.timerIDs,
+			state.custom,
+			state.autoPending,
+			state.autoNext,
+		)
+	}
+	s.scheduleImagesLocked()
+	if !now.Add(time.Hour).Equal(state.next[service.Name]) || service.ID != state.timerIDs[service.Name] {
+		t.Fatal("interval change did not reschedule", state.next, state.timerIDs)
+	}
+
+	state.autoPending[service.Service] = service.ID
+	state.autoNext[service.Service] = now
+	service.AutoUpdate = true
+	send(service)
+	if 0 != len(state.autoPending) || 0 != len(state.autoNext) {
+		t.Fatal("auto update change retained stale queue", state.autoPending, state.autoNext)
+	}
+	if "available" != state.checked[service.Name].update.Status {
+		t.Fatal("scheduling change discarded known image state")
+	}
+
+	state.autoPending[service.Service] = service.ID
+	state.autoNext[service.Service] = now
+	service.AutoUpdate = false
+	send(service)
+	if 0 != len(state.autoPending) || 0 != len(state.autoNext) || s.imageWorkLocked(key, state) {
+		t.Fatal("disabled auto update remained queued", state.autoPending, state.autoNext)
+	}
+
+	state.custom[service.Name] = true
+	state.autoPending[service.Service] = service.ID
+	state.autoNext[service.Service] = now
+	service.CheckInterval = "off"
+	send(service)
+	if _, exists := state.next[service.Name]; exists || "" != state.timerIDs[service.Name] || state.custom[service.Name] ||
+		0 != len(state.autoPending) || 0 != len(state.autoNext) || s.imageWorkLocked(key, state) {
+		t.Fatal("disabled checks retained queued work", state)
+	}
+}
+
 func TestImageInspectFailure(t *testing.T) {
 	s := imageServer(t, imageNode(t), false)
 	key := imageStackKey{"home", "demo"}

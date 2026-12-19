@@ -49,21 +49,12 @@ Use its `backend/` or `frontend/` subdirectories to run checks only for those ch
 .githooks/pre-commit --all       # all tracked files
 ```
 
-Frontend:
-
 ```sh
-bun --cwd=$PWD/frontend/ lint
-bun --cwd=$PWD/frontend/ lint:tsc
-bun --cwd=$PWD/frontend/ test
-bun --cwd=$PWD/frontend/ format:check
-```
-
-Go:
-
-```sh
-mise exec -- golangci-lint fmt ./cmd/... ./internal/...
-mise exec -- golangci-lint run ./cmd/... ./internal/...
-mise exec -- go test -race ./cmd/... ./internal/...
+mise tasks          # list commands
+mise run lint       # Go and frontend
+mise run test       # Go
+mise run test:race  # Go with race detection
+mise run test:ui    # frontend
 ```
 
 Go formatting uses gofmt and golines with a 140-column target. Pre-commit and CI check formatting without rewriting files.
@@ -86,7 +77,7 @@ The tasks inherit shell variables such as `DCOMPOSE_CONFIG_DIR`. They do not loa
 Run Nuxt in another terminal:
 
 ```sh
-NUXT_API_URL=http://127.0.0.1:8080/api/ bun --cwd=$PWD/frontend/ dev
+NUXT_API_URL=http://127.0.0.1:8080/api/ mise run dev:ui
 ```
 
 Open `http://localhost:8082` and leave secure cookies disabled for HTTP. For OIDC, register
@@ -108,15 +99,11 @@ active operations, logs and shells.
 
 ## Build from source
 
-Generate the frontend and embed it in the server binary:
-
 ```sh
-bun --cwd=$PWD/frontend/ generate
-go build -tags embed -o dist/dcompose ./cmd/dcompose
-go build -o dist/dagent ./cmd/dagent
+mise run build
 ```
 
-The deployed server includes the web interface and doesn't need Go or Bun.
+Outputs: `dist/dcompose` (includes the UI) and `dist/dagent`.
 
 ## Pull requests
 

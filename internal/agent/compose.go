@@ -79,32 +79,44 @@ func composeFile(dir string) (string, error) {
 	return "", fault(404, "compose file not found")
 }
 
-func unmanagedCompose(data []byte) bool {
-	var metadata struct {
-		Managed *bool `yaml:"x-dcompose-managed"`
-	}
-	// An invalid Compose draft stays visible so the user can fix it.
-	return nil == yaml.Unmarshal(data, &metadata) && nil != metadata.Managed && !*metadata.Managed
+type composeMetadata struct {
+	Managed       *bool     `yaml:"x-dcompose-managed"`
+	CheckInterval yaml.Node `yaml:"x-dcompose-check-interval"`
+	AutoUpdate    yaml.Node `yaml:"x-dcompose-auto-update"`
 }
 
-func readManagedCompose(path string) ([]byte, error) {
+func parseComposeMetadata(data []byte) composeMetadata {
+	var metadata composeMetadata
+	// An invalid Compose draft stays visible so the user can fix it.
+	if nil != yaml.Unmarshal(data, &metadata) {
+		return composeMetadata{}
+	}
+	return metadata
+}
+
+func (m composeMetadata) unmanaged() bool {
+	return nil != m.Managed && !*m.Managed
+}
+
+func readManagedCompose(path string) ([]byte, composeMetadata, error) {
 	data, err := os.ReadFile(path)
 	if nil != err {
-		return nil, err
+		return nil, composeMetadata{}, err
 	}
-	if unmanagedCompose(data) {
-		return nil, errUnmanagedStack
+	metadata := parseComposeMetadata(data)
+	if metadata.unmanaged() {
+		return nil, composeMetadata{}, errUnmanagedStack
 	}
-	return data, nil
+	return data, metadata, nil
 }
 
-func managedComposeFile(dir string) (string, error) {
+func managedComposeFile(dir string) (string, composeMetadata, error) {
 	file, err := composeFile(dir)
 	if nil != err {
-		return "", err
+		return "", composeMetadata{}, err
 	}
-	_, err = readManagedCompose(file)
-	return file, err
+	_, metadata, err := readManagedCompose(file)
+	return file, metadata, err
 }
 
 func readOptional(path string) (string, error) {
@@ -116,7 +128,7 @@ func readOptional(path string) (string, error) {
 }
 
 func (a *agent) engineStack(name, dir string) (engine.Stack, error) {
-	file, err := managedComposeFile(dir)
+	file, metadata, err := managedComposeFile(dir)
 	if nil != err {
 		return engine.Stack{}, err
 	}
@@ -129,7 +141,12 @@ func (a *agent) engineStack(name, dir string) (engine.Stack, error) {
 	} else if nil != err {
 		return engine.Stack{}, err
 	}
-	return engine.Stack{Name: name, Dir: dir, ComposeFile: file, EnvFile: env}, nil
+	stack := engine.Stack{Name: name, Dir: dir, ComposeFile: file, EnvFile: env, AutoUpdate: "true" == metadata.AutoUpdate.Value}
+	interval := metadata.CheckInterval.Value
+	if _, err := engine.ParseCheckInterval(interval); "off" == interval || nil == err {
+		stack.CheckInterval = interval
+	}
+	return stack, nil
 }
 
 func (a *agent) containers(ctx context.Context, name, dir string) ([]service, error) {
@@ -216,7 +233,7 @@ func (a *agent) saveFiles(ctx context.Context, name, compose, env string, valida
 		file = filepath.Join(dir, composeNames[0])
 	} else if nil != err {
 		return err
-	} else if _, err := readManagedCompose(file); nil != err {
+	} else if _, _, err := readManagedCompose(file); nil != err {
 		return err
 	}
 	envPath, err := managedFile(dir, ".env")

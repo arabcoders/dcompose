@@ -33,7 +33,7 @@ func (a *agent) backup(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			if nil != file {
-				if start == len(backup.Files) && unmanagedCompose(file.Data) {
+				if start == len(backup.Files) && parseComposeMetadata(file.Data).unmanaged() {
 					break
 				}
 				backup.Files = append(backup.Files, *file)

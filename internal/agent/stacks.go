@@ -51,7 +51,7 @@ func (a *agent) getStack(w http.ResponseWriter, r *http.Request, name string) er
 	if nil != err {
 		return err
 	}
-	compose, err := readManagedCompose(file)
+	compose, _, err := readManagedCompose(file)
 	if nil != err {
 		return err
 	}

@@ -17,13 +17,13 @@ listen = "0.0.0.0:8080"
 # Set the browser-facing HTTP(S) origin without a path, query or fragment.
 # This is the return address after OIDC sign-in.
 origin = ""
-# Exact browser origins allowed to redeem one-use WebSocket tickets; no wildcards or paths.
+# Browser origins allowed to redeem one-use WebSocket tickets. No wildcards or paths.
 # Empty by default. This does not enable cross-origin REST access.
 # Tickets grant full WebSocket access. Only issue them to trusted users.
 # websocket_origins = ["https://integration.example"]
 # Set true when the browser uses HTTPS, including behind a reverse proxy.
 secure_cookie = false
-# Node IDs in manual display order; unlisted nodes follow alphabetically by name.
+# Node IDs in display order. Unlisted nodes follow alphabetically by name.
 # node_order = ["6d35ad08fe3547fc"]
 
 [auth]

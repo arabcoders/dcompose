@@ -6,19 +6,49 @@ golangci-lint = "2.15.0"
 node = "22"
 
 [tasks."dev:server"]
-description = "Live reload: dcompose"
+description = "Run dcompose with Go hot reload"
 run = """
 mkdir -p ./dist/dev/server
 exec air -c .air.dcompose.toml --
 """
 
 [tasks."dev:agent"]
-description = "Live reload: dagent"
+description = "Run dagent with Go hot reload"
 run = """
 mkdir -p ./dist/dev/agent
 exec air -c .air.dagent.toml --
 """
 
 [tasks."dev:ui"]
-description = "Run frontend dev"
+description = "Run Nuxt with hot reload on port 8082"
 run = "exec bun --cwd=$PWD/frontend/ run dev"
+
+[tasks.lint]
+description = "Check Go and frontend code, types and formatting"
+run = [
+  "golangci-lint fmt --diff ./cmd/... ./internal/... ./frontend",
+  "golangci-lint run ./cmd/... ./internal/... ./frontend",
+  "bun --cwd=$PWD/frontend/ run lint",
+  "bun --cwd=$PWD/frontend/ run lint:tsc",
+  "bun --cwd=$PWD/frontend/ run format:check",
+]
+
+[tasks.test]
+description = "Run Go tests"
+run = "go test -shuffle=on ./cmd/... ./internal/... ./frontend"
+
+[tasks."test:race"]
+description = "Run Go tests with the race detector"
+run = "go test -race -shuffle=on ./cmd/... ./internal/... ./frontend"
+
+[tasks."test:ui"]
+description = "Run frontend tests"
+run = "bun --cwd=$PWD/frontend/ run test"
+
+[tasks.build]
+description = "Build dcompose with the embedded UI and dagent in dist/"
+run = [
+  "bun --cwd=$PWD/frontend/ run generate",
+  "go build -tags embed -o dist/dcompose ./cmd/dcompose",
+  "go build -o dist/dagent ./cmd/dagent",
+]

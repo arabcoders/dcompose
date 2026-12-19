@@ -48,6 +48,30 @@ export const imageUpdateTooltip = (update: ImageUpdate): string => {
   return update.checked_at ? `${description}\n${formatExactTime(update.checked_at)}` : description
 }
 
+export const imageChecksEnabled = (service: Pick<Service, 'check_interval'>): boolean =>
+  'off' !== service.check_interval
+
+export const imageChecksLabel = (
+  service: Pick<Service, 'check_interval' | 'auto_update'>,
+): string =>
+  imageChecksEnabled(service)
+    ? `${service.auto_update ? 'Auto' : 'Checks'}${service.check_interval ? ` · ${service.check_interval}` : ''}`
+    : 'Checks off'
+
+export const imageChecksTooltip = (
+  service: Pick<Service, 'check_interval' | 'auto_update'>,
+): string => {
+  if (!imageChecksEnabled(service)) {
+    return 'Manual checks only.'
+  }
+  if (service.auto_update) {
+    return service.check_interval
+      ? `Checks every ${service.check_interval}. Updates automatically.`
+      : 'Updates automatically on the node’s schedule.'
+  }
+  return `Checks every ${service.check_interval}. Manual updates only.`
+}
+
 export const stackStatusLabel = (status: StackStatus): string =>
   ({
     running: 'Running',

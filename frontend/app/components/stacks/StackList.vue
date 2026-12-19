@@ -16,7 +16,13 @@ import type { StackListProps, StackRuntime, WorkspaceNode, WorkspaceStack } from
 import { useDialog } from '~/composables/useDialog'
 import { useWorkspaceStore } from '~/store/workspace'
 import { notification } from '~/utils'
-import { compareStacks, stackKey, stackSortStatus, stackStatusLabel } from '~/utils/stacks'
+import {
+  compareStacks,
+  imageChecksEnabled,
+  stackKey,
+  stackSortStatus,
+  stackStatusLabel,
+} from '~/utils/stacks'
 
 const props = withDefaults(defineProps<StackListProps>(), { compact: false })
 const emit = defineEmits<{ selected: [] }>()
@@ -58,7 +64,9 @@ const stackIndicator = (node: WorkspaceNode, stack: WorkspaceStack) => {
 }
 
 const hasImageUpdates = (stack: StackRuntime) =>
-  stack.services.some((service) => 'available' === service.image_update?.status)
+  stack.services.some(
+    (service) => imageChecksEnabled(service) && 'available' === service.image_update?.status,
+  )
 const autoUpdateCount = (stack: StackRuntime) =>
   stack.services.filter((service) => service.auto_update).length
 const filtering = computed(() => props.search || 'all' !== props.status)

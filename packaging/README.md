@@ -162,7 +162,7 @@ systemctl --user enable --now dagent
 journalctl --user -u dagent
 ```
 
-The pairing token is in the journal output. Rootless stats need cgroups v2; some network setups don't report network stats.
+The journal shows the pairing token. Rootless stats require cgroups v2. Some network setups omit network stats.
 
 ### Rootful setup
 

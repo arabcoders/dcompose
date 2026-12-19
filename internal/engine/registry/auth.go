@@ -105,12 +105,12 @@ func resolveCredentials(data []byte, registry string) (credentials, error) {
 	for key, helper := range config.Helpers {
 		if registry == authRegistry(key) && "" != helper {
 			return credentials{}, errors.New(
-				"registry login uses a credential helper; configure an inline registry login for metadata checks",
+				"registry login uses a credential helper. Configure an inline login for metadata checks",
 			)
 		}
 	}
 	if "" != config.Store {
-		return credentials{}, errors.New("registry login uses a credential store; configure an inline registry login for metadata checks")
+		return credentials{}, errors.New("registry login uses a credential store. Configure an inline login for metadata checks")
 	}
 	return credentials{}, nil
 }

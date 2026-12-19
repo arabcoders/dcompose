@@ -131,7 +131,7 @@ func (a *agent) inventory() ([]string, error) {
 		if nil != err {
 			continue
 		}
-		if _, err := managedComposeFile(dir); nil == err {
+		if _, _, err := managedComposeFile(dir); nil == err {
 			names = append(names, entry.Name())
 		}
 	}
@@ -347,7 +347,7 @@ func (a *agent) runtimeEvent(line []byte) {
 	if nil != err {
 		return
 	}
-	if _, err := managedComposeFile(dir); nil != err {
+	if _, _, err := managedComposeFile(dir); nil != err {
 		return
 	}
 	a.signalRuntime(name)

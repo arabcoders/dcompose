@@ -18,7 +18,7 @@ import { useDialog } from '~/composables/useDialog'
 import { useLogs } from '~/composables/useLogs'
 import { useWorkspaceStore } from '~/store/workspace'
 import type { LogEntry, StatCardProps, WorkspaceNode, WorkspaceStack } from '~/types'
-import { containerProblem, imageUpdateTooltip } from '~/utils/stacks'
+import { containerProblem, imageChecksEnabled, imageUpdateTooltip } from '~/utils/stacks'
 import { getLogLevel, logNodeLabel } from '~/utils/logs'
 import { notification } from '~/utils'
 
@@ -118,6 +118,9 @@ const updates = computed(() =>
     const services = updating
       ? []
       : stack.services.filter((service) => {
+          if (!imageChecksEnabled(service)) {
+            return false
+          }
           const status = service.image_update?.status
           return (
             'available' === status || 'error' === status || ('checking' === status && !stack.busy)

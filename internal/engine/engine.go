@@ -23,6 +23,8 @@ type Run func(context.Context, Command) (stdout, stderr []byte, err error)
 
 type Stack struct {
 	Name, Dir, ComposeFile, EnvFile string
+	CheckInterval                   string
+	AutoUpdate                      bool
 }
 
 type SelfContainer struct {

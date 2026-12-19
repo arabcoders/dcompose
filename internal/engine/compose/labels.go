@@ -2,7 +2,6 @@ package compose
 
 import (
 	"encoding/json"
-	"time"
 
 	"github.com/arabcoders/dcompose/internal/engine"
 )
@@ -10,17 +9,24 @@ import (
 // ApplyLabels decodes only labels used by DCompose.
 func ApplyLabels(service *engine.Service, data []byte) error {
 	var labels struct {
-		CheckInterval string `json:"io.dcompose.check-interval"`
-		AutoUpdate    string `json:"io.dcompose.auto-update"`
-		OneShot       string `json:"io.dcompose.oneshot"`
+		CheckInterval string  `json:"io.dcompose.check-interval"`
+		AutoUpdate    *string `json:"io.dcompose.auto-update"`
+		OneShot       string  `json:"io.dcompose.oneshot"`
 	}
 	if err := json.Unmarshal(data, &labels); nil != err {
 		return err
 	}
-	if interval, err := time.ParseDuration(labels.CheckInterval); nil == err && time.Minute <= interval {
+	if "off" == labels.CheckInterval {
+		service.CheckInterval = "off"
+	} else if _, err := engine.ParseCheckInterval(labels.CheckInterval); nil == err {
 		service.CheckInterval = labels.CheckInterval
 	}
-	service.AutoUpdate = "true" == labels.AutoUpdate
+	if nil != labels.AutoUpdate {
+		service.AutoUpdate = "true" == *labels.AutoUpdate
+	}
+	if "off" == service.CheckInterval {
+		service.AutoUpdate = false
+	}
 	service.OneShot = "true" == labels.OneShot
 	return nil
 }

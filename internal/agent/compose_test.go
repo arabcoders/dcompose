@@ -83,6 +83,33 @@ func TestPortBindings(t *testing.T) {
 	}
 }
 
+func TestStackUpdateDefaults(t *testing.T) {
+	a, fake := fixture(t)
+	dir := seed(t, a, "demo", "compose.yaml")
+	write(t, filepath.Join(fake, "ps"), `[{"Name":"app"},{"Name":"db"},{"Name":"worker"},{"Name":"job"}]`)
+	write(t, filepath.Join(fake, "container-labels-db"), `{"io.dcompose.auto-update":"false"}`)
+	write(t, filepath.Join(fake, "container-labels-worker"), `{"io.dcompose.check-interval":"12h"}`)
+	write(t, filepath.Join(fake, "container-labels-job"), `{"io.dcompose.check-interval":"off","io.dcompose.auto-update":"true"}`)
+
+	for _, interval := range []string{"1w", "off"} {
+		write(
+			t,
+			filepath.Join(dir, "compose.yaml"),
+			"x-dcompose-check-interval: "+interval+"\nx-dcompose-auto-update: true\nservices: {}\n",
+		)
+		services, err := a.containers(t.Context(), "demo", dir)
+		if nil != err || 4 != len(services) {
+			t.Fatalf("containers: %+v %v", services, err)
+		}
+		if interval != services[0].CheckInterval || ("off" != interval) != services[0].AutoUpdate ||
+			interval != services[1].CheckInterval || services[1].AutoUpdate ||
+			"12h" != services[2].CheckInterval || !services[2].AutoUpdate ||
+			"off" != services[3].CheckInterval || services[3].AutoUpdate {
+			t.Fatalf("stack interval %s: %+v", interval, services)
+		}
+	}
+}
+
 func TestUnmanagedStack(t *testing.T) {
 	a, fake := fixture(t)
 	dir := seed(t, a, "demo", "compose.yml")

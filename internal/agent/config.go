@@ -14,10 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/arabcoders/dcompose/internal/configutil"
+	"github.com/arabcoders/dcompose/internal/engine"
 )
 
 type config struct {
@@ -105,8 +105,8 @@ func loadConfig(path string) (config, error) {
 	if "docker" != c.Global.Engine && "podman" != c.Global.Engine {
 		return c, fmt.Errorf("unsupported engine: %s", c.Global.Engine)
 	}
-	if interval, err := time.ParseDuration(c.Global.ImageCheckInterval); nil != err || time.Minute > interval {
-		return c, fmt.Errorf("image_check_interval must be a duration of at least 1m")
+	if _, err := engine.ParseCheckInterval(c.Global.ImageCheckInterval); nil != err {
+		return c, fmt.Errorf("image_check_interval: %w", err)
 	}
 	c.TLS.CertFile = configutil.Path(path, c.TLS.CertFile)
 	c.TLS.KeyFile = configutil.Path(path, c.TLS.KeyFile)

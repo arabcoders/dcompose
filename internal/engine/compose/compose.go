@@ -167,6 +167,7 @@ func (c *CLI) Containers(ctx context.Context, s engine.Stack) ([]engine.Service,
 		}
 		services = append(services, engine.Service{
 			ID: item.ID, Name: item.Name, Service: item.Service, Image: item.Image,
+			CheckInterval: s.CheckInterval, AutoUpdate: s.AutoUpdate,
 			State: item.State, Health: item.Health, ExitCode: item.ExitCode, Status: item.Status,
 			CreatedAt: item.CreatedAt, RunningFor: item.RunningFor,
 			Ports: ports, PortBindings: bindings,

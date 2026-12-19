@@ -98,19 +98,23 @@ For native nodes, [update binaries on the host](installation.md#upgrading). No l
 
 ## How do I enable automatic updates?
 
-Add these labels to a service in its Compose file:
-
 ```yaml
+x-dcompose-check-interval: 1w
+x-dcompose-auto-update: true
+
 services:
-  app:
-    image: example/app:latest
+  database:
+    image: postgres:17
     labels:
-      io.dcompose.check-interval: 30m
-      io.dcompose.auto-update: 'true'
+      io.dcompose.check-interval: 3d
+      io.dcompose.auto-update: 'false'
 ```
 
-`check-interval` replaces the node's `image_check_interval` for this service. The minimum is one minute.
-Without `auto-update`, DCompose only reports available updates.
+Service labels override stack defaults independently. Checks default to the node's `image_check_interval`.
+Automatic updates default to off.
+
+- Intervals: `30m`, `12h`, `3d`, `1w`. Minimum `1m`. Use whole days or weeks.
+- Set either `check-interval` above to `'off'` for manual checks only.
 
 The server schedules checks. Nodes need registry access and resume checks after reconnecting.
 Automatic updates pull and recreate only the selected running service. They leave dependencies and stopped services alone.

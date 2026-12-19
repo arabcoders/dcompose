@@ -129,7 +129,10 @@ func (s *Server) imageRuntimeLocked(node string, payload map[string]json.RawMess
 	changed := false
 	for _, service := range services {
 		for _, previous := range state.services {
-			if previous.Name == service.Name && previous.ID != service.ID {
+			if previous.Name != service.Name {
+				continue
+			}
+			if previous.ID != service.ID {
 				checked := state.checked[service.Name]
 				if "" != checked.key.Ref {
 					s.images.forceRefs[checked.key.Ref] = true
@@ -140,8 +143,22 @@ func (s *Server) imageRuntimeLocked(node string, payload map[string]json.RawMess
 					}
 				}
 				delete(state.checked, service.Name)
+				delete(state.custom, service.Name)
 				changed = true
+				continue
 			}
+			scheduleChanged := previous.CheckInterval != service.CheckInterval
+			if !scheduleChanged && previous.AutoUpdate == service.AutoUpdate {
+				continue
+			}
+			if scheduleChanged {
+				delete(state.next, service.Name)
+				delete(state.timerIDs, service.Name)
+				delete(state.custom, service.Name)
+			}
+			delete(state.autoPending, service.Service)
+			delete(state.autoNext, service.Service)
+			changed = true
 		}
 	}
 	state.services = services
@@ -304,12 +321,15 @@ func (s *Server) scheduleImagesLocked() {
 			continue
 		}
 		for _, service := range state.services {
+			if "off" == service.CheckInterval {
+				continue
+			}
 			checked := state.checked[service.Name]
 			available := checked.available(service)
 			automatic := available && service.AutoUpdate && "running" == service.State && "" != service.Service
 			if "" != service.CheckInterval {
-				interval, err := time.ParseDuration(service.CheckInterval)
-				if nil == err && time.Minute <= interval &&
+				interval, err := engine.ParseCheckInterval(service.CheckInterval)
+				if nil == err &&
 					(state.timerIDs[service.Name] != service.ID || !now.Before(state.next[service.Name])) {
 					state.timerIDs[service.Name] = service.ID
 					state.next[service.Name] = now.Add(interval)
@@ -493,7 +513,7 @@ func (s *Server) refreshImages(key imageStackKey) {
 		service := image.Service
 		service.ID = image.ID
 		services = append(services, service)
-		if manual && nil != selected && !selected[service.Name] {
+		if (!manual && "off" == service.CheckInterval) || (manual && nil != selected && !selected[service.Name]) {
 			continue
 		}
 		purpose := ""
@@ -506,7 +526,7 @@ func (s *Server) refreshImages(key imageStackKey) {
 			if manual {
 				maxAge = 0
 			} else {
-				maxAge, _ = time.ParseDuration(service.CheckInterval)
+				maxAge, _ = engine.ParseCheckInterval(service.CheckInterval)
 			}
 		} else if "" != service.CheckInterval {
 			continue
@@ -697,7 +717,7 @@ func (s *Server) imageCheckFailed(key imageStackKey, revision uint64, err error)
 	}
 	now := s.images.now().UTC()
 	for _, service := range state.services {
-		if state.manual && nil != state.selected && !state.selected[service.Name] {
+		if (!state.manual && "off" == service.CheckInterval) || (state.manual && nil != state.selected && !state.selected[service.Name]) {
 			continue
 		}
 		if state.checked[service.Name].available(service) {

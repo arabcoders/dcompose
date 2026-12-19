@@ -279,7 +279,7 @@ func validateNode(id string, node NodeConfig, path string) (NodeConfig, error) {
 	if "" == node.token {
 		node.token, err = configutil.Resolve(node.Token, path)
 		if nil != err {
-			return node, fmt.Errorf("cannot read node token file; check its path and permissions")
+			return node, fmt.Errorf("cannot read node token file. Check its path and permissions")
 		}
 	}
 	if "" == node.token || strings.ContainsAny(node.token, "\r\n") {
